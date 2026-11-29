@@ -124,9 +124,13 @@ export function createTitlePage({ app, slot, root, imageConfiguration, onCheckKe
     return show({ mediaType, title: t('title.direct.heading') }, ref);
   }
 
-  /** Recompute the verdict after a preference changed (reference country). */
+  /**
+   * Redraw the result after a preference changed (reference country, language).
+   * @returns {boolean} False when there is no result to redraw.
+   */
   function refresh() {
     if (shown) present();
+    return shown !== null;
   }
 
   // No source answered, for lack of a network: what is on screen is only that failure.

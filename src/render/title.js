@@ -1,7 +1,7 @@
 // Title page: header, verdict, countries by offer type, sources and links. Text always comes from `t()`.
 import { posterSrcset } from '../core/images.js';
 import { verdictText } from '../core/verdict.js';
-import { countryName, formatDate, formatNumber, t } from '../i18n/strings.js';
+import { compareText, countryName, formatDate, formatNumber, t } from '../i18n/strings.js';
 import { justWatchNotice, nightNotice } from './attribution.js';
 import { allServicesView } from './all-services.js';
 import { el, externalLink, icon, uniqueId } from './dom.js';
@@ -264,7 +264,7 @@ function group(type, rows, both, saCountries) {
 function groups(reconciled, verdict) {
   const both = verdict.sources.length === SOURCES.length;
   const box = el('div', 'groups');
-  const byName = (a, b) => countryName(a.country.toUpperCase()).localeCompare(countryName(b.country.toUpperCase()));
+  const byName = (a, b) => compareText(countryName(a.country.toUpperCase()), countryName(b.country.toUpperCase()));
   for (const type of OFFER_TYPES) {
     const rows = reconciled.countries.filter((row) => typesOf(row).includes(type)).sort(byName);
     if (rows.length > 0) box.append(group(type, rows, both, reconciled.coverage.sa?.countries ?? null));
@@ -319,7 +319,7 @@ function coveredCountries(reconciled) {
   chevron.classList.add('chev');
   summary.append(heading, chevron);
   const list = el('ul', 'countries');
-  codes.map((code) => countryName(code.toUpperCase())).sort((a, b) => a.localeCompare(b))
+  codes.map((code) => countryName(code.toUpperCase())).sort(compareText)
     .forEach((name) => list.append(el('li', 'country country--static', name)));
   details.append(summary, list);
   return details;

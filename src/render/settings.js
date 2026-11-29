@@ -1,11 +1,13 @@
 import { clearErrors } from '../api/diagnostics.js';
 import { DEFAULT_QUOTA_CONFIG } from '../api/quota.js';
-import { formatNumber, formatResetDate, t } from '../i18n/strings.js';
+import { formatNumber, formatResetDate, getLocale, LOCALES, t } from '../i18n/strings.js';
 import { applyTheme, THEMES } from '../theme.js';
 import { el, externalLink, icon, richText, uniqueId } from './dom.js';
 
 // Theme choice applied but not saved, kept so reopening Settings stays in sync with the page.
 let unsavedTheme = null;
+// Same for a language that is applied but not saved.
+let unsavedLanguage = false;
 
 // Look and icon of each key status (a text label and an icon, never color alone).
 
@@ -187,6 +189,12 @@ function keyField({ provider, settings, checkKey, quotaLimit, durable, onChange,
     save,
     dirty: () => value() !== saved,
     busy: () => busy,
+    draft: () => (value() === saved ? null : input.value),
+    restore(draft) {
+      input.value = draft;
+      status = idleStatus();
+      update();
+    },
     abort() {
       controller?.abort();
     },
@@ -287,9 +295,11 @@ export function renderClearDialog({ onCancel, onConfirm }) {
  * @param {(provider: 'tmdb'|'sa', outcome: string) => void} [options.onChange] After a key is saved, removed or verified.
  * @param {() => void} [options.onCleared] Called after all data has been cleared.
  * @param {(unsaved: boolean) => void} [options.onUnsavedChange] Whether a key field differs from its saved value.
- * @returns {HTMLElement} The screen, with `pending()`, `confirming()`, `dispose()`.
+ * @param {(locale: string) => void} [options.onLanguageChange] After a language is chosen; the owner redraws the screen.
+ * @param {{tmdb?: string|null, sa?: string|null}} [options.drafts] Unsaved key values to put back after a redraw.
+ * @returns {HTMLElement} The screen, with `pending()`, `confirming()`, `drafts()`, `abort()`, `dispose()`.
  */
-export function renderSettings({ settings, checkKey, quotaLimit, quotaStatus, cacheStats, sources, onCountryChange, durable = true, onChange = () => {}, onCleared = () => {}, onUnsavedChange = () => {} }) {
+export function renderSettings({ settings, checkKey, quotaLimit, quotaStatus, cacheStats, sources, onCountryChange, durable = true, onChange = () => {}, onCleared = () => {}, onUnsavedChange = () => {}, onLanguageChange = () => {}, drafts = {} }) {
   const root = el('div', 'settings');
   let countrySection;
   let diagnostics;
@@ -303,19 +313,27 @@ export function renderSettings({ settings, checkKey, quotaLimit, quotaStatus, ca
   // Only the first field with a pending change has the primary Save.
   let tmdb;
   let sa;
+  let languageGroup;
+  // Nothing is reported while the fields are built: a redraw must not announce "no draft" in between.
+  let ready = false;
   const usage = quotaStatus ? usageCard(quotaStatus) : null;
   const markPrimary = () => {
     // A key test spends a call, so the counter follows every field update.
     usage?.refresh();
     diagnostics?.refresh();
     const first = [tmdb, sa].find((field) => field?.dirty());
-    onUnsavedChange(Boolean(first));
+    if (ready) onUnsavedChange(Boolean(first));
+    // A redraw would cancel a running check and the save that follows it.
+    if (languageGroup) languageGroup.disabled = Boolean(tmdb?.busy() || sa?.busy());
     for (const field of [tmdb, sa]) {
       if (field) field.save.className = field === first ? 'btn btn--primary' : 'btn btn--secondary';
     }
   };
   tmdb = keyField({ provider: 'tmdb', settings, checkKey, quotaLimit, durable, onChange: notifyChange, onUpdate: markPrimary });
   sa = keyField({ provider: 'sa', settings, checkKey, quotaLimit, durable, onChange: notifyChange, onUpdate: markPrimary });
+  if (drafts.tmdb != null) tmdb.restore(drafts.tmdb);
+  if (drafts.sa != null) sa.restore(drafts.sa);
+  ready = true;
   markPrimary();
   keys.append(
     heading,
@@ -378,6 +396,36 @@ export function renderSettings({ settings, checkKey, quotaLimit, quotaStatus, ca
     themeNote,
   );
 
+  const languageId = uniqueId('settings-language');
+  const language = el('section', '', '', { 'aria-labelledby': languageId });
+  languageGroup = el('fieldset', 'segmented');
+  languageGroup.append(el('legend', 'visually-hidden', t('settings.language.title')));
+  const languageName = uniqueId('language');
+  const languageNote = el('p', 'key-state key-state--bad', '', { role: 'status' });
+  const showLanguageNote = () => {
+    languageNote.replaceChildren(...(unsavedLanguage ? [icon('alert', 'sm'), t('settings.theme.error')] : []));
+    languageNote.hidden = !unsavedLanguage;
+  };
+  showLanguageNote();
+  for (const value of LOCALES) {
+    const label = el('label');
+    const radio = el('input', '', '', { type: 'radio', name: languageName, value });
+    radio.checked = getLocale() === value;
+    radio.addEventListener('change', () => {
+      try {
+        settings.setPref('lang', value);
+        unsavedLanguage = false;
+      } catch {
+        unsavedLanguage = true;
+      }
+      showLanguageNote();
+      onLanguageChange(value);
+    });
+    label.append(radio, t(`settings.language.${value}`));
+    languageGroup.append(label);
+  }
+  language.append(el('h2', '', t('settings.language.title'), { id: languageId }), languageGroup, languageNote);
+
   import('./country.js').then((m) => theme.before(countrySection = m.renderCountry({ settings, sources, onCountryChange })), () => {});
 
   if (cacheStats) {
@@ -397,6 +445,7 @@ export function renderSettings({ settings, checkKey, quotaLimit, quotaStatus, ca
         settings.clearAll();
         clearErrors();
         unsavedTheme = null;
+        unsavedLanguage = false;
         tmdb.abort();
         sa.abort();
         closeDialog({ restoreFocus: false });
@@ -411,12 +460,16 @@ export function renderSettings({ settings, checkKey, quotaLimit, quotaStatus, ca
 
   root.confirming = () => scrim !== null;
   root.pending = () => tmdb.busy() || sa.busy();
-  root.dispose = () => {
+  root.drafts = () => ({ tmdb: tmdb.draft(), sa: sa.draft() });
+  root.abort = () => {
     tmdb.abort();
     sa.abort();
+  };
+  root.dispose = () => {
+    root.abort();
     // Leaving the screen drops the drafts.
     onUnsavedChange(false);
   };
-  root.append(keys, theme, data);
+  root.append(keys, theme, language, data);
   return root;
 }

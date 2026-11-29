@@ -1,5 +1,5 @@
 // Per-country disclosure: offer quality and expiry, audio and subtitle languages, shown on demand. Text always comes from `t()`.
-import { formatDate, languageName, t } from '../i18n/strings.js';
+import { compareText, formatDate, languageName, t } from '../i18n/strings.js';
 import { el, icon, uniqueId } from './dom.js';
 
 const KINDS = ['audio', 'subtitle'];
@@ -20,7 +20,7 @@ function tracksOf(row) {
   const all = [...seen.values()].map((track) => ({ track, name: baseName(track) }));
   return Object.fromEntries(KINDS.map((kind) => [kind, all
     .filter(({ track }) => track.kind === kind)
-    .sort((a, b) => a.name.localeCompare(b.name) || Number(a.track.closedCaptions) - Number(b.track.closedCaptions))
+    .sort((a, b) => compareText(a.name, b.name) || Number(a.track.closedCaptions) - Number(b.track.closedCaptions))
     .map(({ track, name }) => ({ closedCaptions: track.closedCaptions, label: track.closedCaptions ? t('title.langs.sdh', { language: name }) : name }))]));
 }
 

@@ -1,7 +1,7 @@
 // Service picker of the title page: a labelled native select, so keyboard and screen readers work as is.
 import { reconcileAll, reportedOffers } from '../core/reconcile.js';
 import { DEFAULT_SERVICE, byKey } from '../data/services.js';
-import { t } from '../i18n/strings.js';
+import { compareText, t } from '../i18n/strings.js';
 import { el, icon, uniqueId } from './dom.js';
 import { serviceLogo } from './service-logo.js';
 
@@ -22,7 +22,7 @@ export function serviceOptions(reconciledAll) {
   }
   const first = present.get(DEFAULT_SERVICE) ?? { key: DEFAULT_SERVICE, name: byKey(DEFAULT_SERVICE)?.name ?? DEFAULT_SERVICE };
   present.delete(DEFAULT_SERVICE);
-  const others = [...present.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const others = [...present.values()].sort((a, b) => compareText(a.name, b.name));
   return [first, ...others];
 }
 
