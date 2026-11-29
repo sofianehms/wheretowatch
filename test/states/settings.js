@@ -6,7 +6,7 @@ import { startApp } from '../../src/app.js';
 import { renderClearDialog, renderSettings } from '../../src/render/settings.js';
 import { renderWelcome } from '../../src/render/welcome.js';
 import frSettings from '../../src/i18n/fr/settings.js';
-import { setLocale } from '../../src/i18n/strings.js';
+import { getLocale, setLocale } from '../../src/i18n/strings.js';
 import { createSettings } from '../../src/settings/keys.js';
 import { createStore } from '../../src/state.js';
 import { checkNoOverflow, el } from './kit.js';
@@ -62,7 +62,7 @@ function mount(container, { stored = {}, storage: shared, check = async () => 'v
 }
 
 // The real application shell (src/app.js) on a page skeleton, with checks the scenario releases by hand.
-function mountApp(container, { stored = {}, productionRoot = false, sources, launchQuery = null, onUnsavedChange } = {}) {
+function mountApp(container, { stored = {}, productionRoot = false, sources, launchQuery = null, onUnsavedChange, getTitle } = {}) {
   const html = '<div id="header"></div><div id="welcome" hidden></div><div id="settings" hidden></div>'
     + '<section id="search-view" hidden><div id="search"></div></section>';
   // The production entry point defaults to the whole document, whose `ownerDocument` is null.
@@ -75,8 +75,8 @@ function mountApp(container, { stored = {}, productionRoot = false, sources, lau
   const store = createStore();
   const pending = {};
   const checkKey = (provider) => new Promise((resolve) => { pending[provider] = resolve; });
-  startApp({ store, settings, sources, checkKey, quotaLimit: () => quota.status().limit, durable: true }, root, { launchQuery, onUnsavedChange });
-  return { root, storage, store, pending, settings };
+  const app = startApp({ store, settings, sources, getTitle, checkKey, quotaLimit: () => quota.status().limit, durable: true }, root, { launchQuery, onUnsavedChange });
+  return { root, storage, store, pending, settings, setOnline: app.setOnline };
 }
 const shown = (container) => ['welcome', 'settings', 'search-view'].find((id) => !container.querySelector(`#${id}`).hidden);
 
@@ -346,6 +346,7 @@ const languageScenario = {
   async render(container) {
     const problems = [];
     const page = document.documentElement;
+    const theme = page.getAttribute('data-theme');
     const queries = [];
     const unsaved = [];
     // The default covers a redraw and its on-demand modules; a search needs its typing delay.
@@ -400,6 +401,9 @@ const languageScenario = {
       delete frSettings['language.title'];
       setLocale('en');
       page.lang = 'en';
+      // The erasure applied the default theme to the whole gallery.
+      if (theme === null) page.removeAttribute('data-theme');
+      else page.setAttribute('data-theme', theme);
       // The welcome heading took the focus: it is not a control of this gallery.
       root.querySelector('#welcome [tabindex]')?.removeAttribute('tabindex');
     }
@@ -407,6 +411,85 @@ const languageScenario = {
   },
   check: (container) => [...container.problems, ...checkNoOverflow(container)],
 };
+
+// An open title follows the language: its name and details are asked again, whatever its state.
+function titleLanguageScenario(name, { saved = true, offline = false, loading = false } = {}) {
+  return {
+    name: `Settings · open title ${name}`,
+    async render(container) {
+      const problems = [];
+      const names = { en: 'The Godfather', fr: 'Le Parrain' };
+      const asked = [];
+      const film = () => ({ mediaType: 'movie', tmdbId: 238, imdbId: null, title: names[getLocale()], year: 1972, posterPath: null, ref: 'movie/238' });
+      // A source that answered: an empty list would read as a load cut off by the network.
+      const snapshot = { source: 'tmdb', status: 'empty', fetchedAt: '2026-11-22T12:00:00Z', coveredCountries: null, offers: [], error: null };
+      const answer = { snapshots: [snapshot], coverage: { tmdb: { status: 'unknown' }, sa: { status: 'unknown' } } };
+      let held = loading;
+      const wait = (delay = 100) => new Promise((resolve) => setTimeout(resolve, delay));
+      const until = async (ready) => {
+        for (let tries = 0; tries < 100 && !ready(); tries += 1) await wait(20);
+      };
+      const { root, setOnline } = mountApp(container, {
+        stored: { 'wtw.key.tmdb': sampleKey, 'wtw.lang': 'fr' },
+        getTitle: async (ref) => { asked.push(`${ref} ${getLocale()}`); return film(); },
+        sources: {
+          activeSources: [],
+          searchTitles: async () => ({ titles: [film()] }),
+          loadAvailability: () => (held ? new Promise(() => {}) : Promise.resolve(answer)),
+          readCachedTitle: async () => (saved ? { title: { ...film(), title: names.fr }, ...answer } : null),
+          listCachedTitles: async () => [],
+        },
+      });
+      const text = () => root.querySelector('#title').textContent;
+      const choose = (language) => {
+        root.querySelector('#header button').click();
+        root.querySelector(`input[name^="language"][value="${language}"]`).click();
+        root.querySelector('#header button').click();
+      };
+      setLocale('fr');
+      try {
+        type(root.querySelector('#search input'), 'parrain');
+        await until(() => root.querySelector('#search [role="option"]'));
+        root.querySelector('#search [role="option"]').click();
+        await until(() => text().includes(names.fr));
+        if (!text().includes(names.fr)) problems.push('the title is not open in French');
+        held = false;
+        if (offline) setOnline(false);
+        await wait();
+        choose('en');
+        await wait();
+        if (offline) {
+          if (asked.length) problems.push(`details were asked without a network: ${asked}`);
+          if (saved && !text().includes(names.fr)) problems.push('the saved title left the screen');
+          setOnline(true);
+        }
+        await until(() => text().includes(names.en));
+        if (!text().includes(names.en) || text().includes(names.fr)) problems.push(`after the change the title says "${text()}"`);
+        if (asked.join() !== 'movie/238 en') problems.push(`the details requests were ${asked}`);
+        // Nothing changed since: opening Settings or losing and finding the network asks nothing more.
+        setOnline(false);
+        await wait();
+        setOnline(true);
+        await wait();
+        if (asked.length !== 1) problems.push(`an unchanged language asked again: ${asked}`);
+      } finally {
+        setLocale('en');
+        document.documentElement.lang = 'en';
+        root.querySelector('#title').replaceChildren();
+        root.querySelector('#offline')?.replaceChildren();
+      }
+      container.problems = problems;
+    },
+    check: (container) => [...container.problems, ...checkNoOverflow(container)],
+  };
+}
+
+const titleLanguageScenarios = [
+  titleLanguageScenario('result follows the language'),
+  titleLanguageScenario('still loading follows the language', { loading: true }),
+  titleLanguageScenario('changed offline follows once back online', { offline: true }),
+  titleLanguageScenario('not saved, changed offline, follows once back online', { offline: true, saved: false, loading: true }),
+];
 
 // A running key check would be lost by a redraw: the choice waits for it.
 const languageBusyScenario = {
@@ -425,6 +508,7 @@ const languageBusyScenario = {
 
 const scenarios = [
   languageScenario,
+  ...titleLanguageScenarios,
   languageBusyScenario,
   ...diagnosticsScenarios,
   ...usageScenarios,

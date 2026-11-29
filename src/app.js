@@ -55,6 +55,8 @@ export function startApp(app, root = document, {
   // The title page needs the network: its code and styles load on the first choice, outside the offline shell.
   let titlePage = null;
   let pendingTitle = null;
+  // The language the open title was asked in: its name and details belong to it.
+  let titleLocale = null;
   // The answers of the title on screen, which the failure banners describe. Only the title page sets them:
   // a key tested, saved or removed leaves the result, and so its notice, until a new answer replaces it.
   let titleSources = null;
@@ -101,7 +103,10 @@ export function startApp(app, root = document, {
     }
   }
   function showTitle(title) {
+    const previous = pendingTitle;
     pendingTitle = title;
+    // Offline nothing is asked: a title opened again keeps the language it had.
+    if (connected || title !== previous) titleLocale = getLocale();
     // Fetched while the network is there: on a very first visit the worker does not serve this page yet.
     if (connected) loadOfflineView().catch(() => {});
     // Draws the way back before returning (once the view is loaded), so that it can take the focus.
@@ -116,6 +121,14 @@ export function startApp(app, root = document, {
       if (pendingTitle !== title) return;
       return typeof title === 'string' ? titlePage.showReference(title) : titlePage.show(title);
     }, () => {});
+  }
+
+  // An open title asked in another language starts over from its reference, which holds no text: a result,
+  // a load in progress and a retry then all ask in the active one. Offline, this waits for the network.
+  function relocalizeTitle() {
+    if (!connected || pendingTitle === null || titleLocale === getLocale()) return false;
+    showTitle(pendingTitle.ref ?? pendingTitle);
+    return true;
   }
 
   const typeahead = createTypeahead({
@@ -185,9 +198,11 @@ export function startApp(app, root = document, {
     if (!next) typeahead.stop();
     draw();
     // A title still loading starts over on the new connection (from the saved data when it is lost).
-    // Back online, so does one that was not saved or that the network failed.
-    if (pendingTitle !== null && (titlePage?.isLoading() || (next && (titlePage?.isUnsaved() || titlePage?.isCutOff())))) showTitle(pendingTitle);
-    else syncOffline();
+    // Back online, so does one that was not saved, that the network failed or whose language changed meanwhile.
+    if (!relocalizeTitle()) {
+      if (pendingTitle !== null && (titlePage?.isLoading() || (next && (titlePage?.isUnsaved() || titlePage?.isCutOff())))) showTitle(pendingTitle);
+      else syncOffline();
+    }
     if (next && shown === 'search') {
       loadImageConfiguration();
       runLaunch();
@@ -265,8 +280,8 @@ export function startApp(app, root = document, {
     draw({ status: 'idle', value: text });
     if (pendingTitle === null && text.trim()) pendingLaunch = text;
 
-    // A result is redrawn from its data; any other state of an open title starts over.
-    if (pendingTitle !== null && !titlePage?.refresh()) showTitle(pendingTitle);
+    // Offline, a result is redrawn from its data and any other state of an open title starts over.
+    if (!relocalizeTitle() && pendingTitle !== null && !titlePage?.refresh()) showTitle(pendingTitle);
 
     const { banners } = store.get();
     const rebuilt = { tmdbOnly: tmdbOnlyBanner, offline: offlineBanner };
