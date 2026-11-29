@@ -1,9 +1,11 @@
 // Composition root: the only module outside src/api/ that may import the source clients.
 import { createCache } from './api/cache.js';
+import { HttpError } from './api/http.js';
 import { checkSaKey, checkTmdbKey } from './api/keycheck.js';
 import { createQuota } from './api/quota.js';
 import { createSources } from './api/sources.js';
 import { createTmdbSource } from './api/tmdb.js';
+import { SOURCE_MODE } from './config.js';
 import { createSettings } from './settings/keys.js';
 import { createStore } from './state.js';
 
@@ -50,7 +52,9 @@ export function compose({
   const cache = createCache({ storage, now });
   const quota = createQuota({ storage, now });
   const settings = createSettings({ storage, navigatorLike, cache, quota });
-  const tmdb = createTmdbSource({ cache, getToken: () => settings.getKey('tmdb'), now });
+  const tmdb = SOURCE_MODE === 'tmdb+sa'
+    ? createTmdbSource({ cache, getToken: () => settings.getKey('tmdb'), now })
+    : null;
   let streaming;
   const loadStreaming = () => streaming ??= import('./api/streaming.js').then(({ createStreamingSource }) =>
     createStreamingSource({ cache, quota, getKey: () => settings.getKey('sa') }));
@@ -61,7 +65,7 @@ export function compose({
     listCoveredCountries: async (...args) => (await loadStreaming()).listCoveredCountries(...args),
   };
   const sources = createSources({
-    sources: adapters ?? [tmdb, sa],
+    sources: adapters ?? (tmdb ? [tmdb, sa] : [sa]),
     isEnabled: ({ id }) => Boolean(adapters) || id !== 'sa' || Boolean(settings.getKey('sa')),
     cache,
     now,
@@ -69,7 +73,8 @@ export function compose({
 
   /** Test a key without saving it. Resolves to a key check result. */
   function checkKey(provider, value, deps = {}) {
-    return provider === 'sa' ? checkSaKey(value, { ...deps, quota }) : checkTmdbKey(value, deps);
+    if (provider === 'sa') return checkSaKey(value, { ...deps, quota });
+    return tmdb ? checkTmdbKey(value, deps) : Promise.resolve('invalid');
   }
 
   return {
@@ -80,9 +85,9 @@ export function compose({
     sources,
     durable,
     checkKey,
-    getTitle: tmdb.getTitle,
+    getTitle: tmdb?.getTitle ?? (async () => { throw new HttpError('auth'); }),
     // Poster base URL and sizes; resolves to null when unavailable, and posters then fall back to initials.
-    imageConfiguration: () => tmdb.getImageConfiguration(),
+    imageConfiguration: async () => tmdb?.getImageConfiguration() ?? null,
     quotaLimit: () => quota.status().limit,
   };
 }
