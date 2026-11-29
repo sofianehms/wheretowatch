@@ -27,9 +27,11 @@ export default {
   'offline.back': 'Back to viewed titles',
   'offline.sources': 'Availability data: JustWatch and {night}.',
   'offline.meta': '{summary} · data from {date}',
-  'offline.available': '{service}: {countries}',
+  'offline.available.one': '{service}: {count} country',
+  'offline.available.other': '{service}: {count} countries',
   'offline.available.uncounted': '{service}: available',
-  'offline.notFound': '{service}: not found in {countries}',
+  'offline.notFound.one': '{service}: not found in {count} covered country',
+  'offline.notFound.other': '{service}: not found in {count} covered countries',
   'offline.notFound.uncounted': '{service}: not found',
   'offline.insufficient': '{service}: not enough data',
 };

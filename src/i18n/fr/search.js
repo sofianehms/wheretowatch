@@ -29,9 +29,11 @@ export default {
   'offline.back': 'Retour aux titres consultés',
   'offline.sources': `${common['attribution.justwatch']} · {night}`,
   'offline.meta': '{summary} · données du {date}',
-  'offline.available': '{service} : {countries}',
+  'offline.available.one': '{service} : {count} pays',
+  'offline.available.other': '{service} : {count} pays',
   'offline.available.uncounted': '{service} : disponible',
-  'offline.notFound': '{service} : aucun résultat dans {countries}',
+  'offline.notFound.one': '{service} : aucun résultat dans {count} pays couvert',
+  'offline.notFound.other': '{service} : aucun résultat dans {count} pays couverts',
   'offline.notFound.uncounted': '{service} : aucun résultat',
   'offline.insufficient': '{service} : données insuffisantes',
 };
