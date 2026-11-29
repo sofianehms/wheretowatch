@@ -1,2 +1,50 @@
-// French strings of the "about" area. A missing key falls back to English.
-export default {};
+export default {
+  title: 'À propos et confidentialité',
+  back: 'Retour à la recherche',
+
+  'what.title': 'À quoi sert ce site',
+  'what.body': 'Ce site indique dans quels pays un film ou une série est disponible sur Netflix et d’autres services de streaming, à partir des API officielles des fournisseurs de données.',
+  'what.access': 'L’accès dépend du pays dans lequel vous vous trouvez et des conditions de chaque service.',
+
+  'sent.title': 'Données envoyées et destinataires',
+  'sent.intro': 'Votre navigateur communique directement avec les services ci-dessous. L’éditeur ne reçoit aucune donnée et ne collecte aucune information à votre sujet.',
+  'sent.tmdb': 'TMDB (api.themoviedb.org) : le texte de votre recherche, l’identifiant du titre consulté et votre clé TMDB.',
+  'sent.images': 'Images TMDB (image.tmdb.org) : les demandes d’affiches et de logos affichés à l’écran.',
+  'sent.night': 'Movie of the Night (api.movieofthenight.com), uniquement si vous ajoutez sa clé : l’identifiant du titre consulté et cette clé.',
+  'sent.host': 'GitHub, hébergeur de ce site : les demandes de pages et de fichiers du site. Si l’adresse contient une recherche ou un titre, comme dans un lien partagé, cette information fait partie de la requête.',
+  'sent.ip': 'Chaque destinataire peut voir votre adresse IP et la consigner selon ses propres conditions.',
+
+  'stored.title': 'Données stockées sur votre appareil',
+  'stored.intro': 'Le site conserve les éléments suivants dans le stockage local de votre navigateur afin de fonctionner selon vos réglages.',
+  'stored.wtw.key.tmdb': 'votre clé TMDB, pour interroger TMDB.',
+  'stored.wtw.key.sa': 'votre clé Streaming Availability, pour interroger Movie of the Night.',
+  'stored.wtw.unverified.tmdb': 'une indication signalant que votre clé TMDB a été enregistrée sans vérification.',
+  'stored.wtw.unverified.sa': 'une indication signalant que votre clé Streaming Availability a été enregistrée sans vérification.',
+  'stored.wtw.country': 'votre pays de référence, affiché en premier dans les résultats.',
+  'stored.wtw.service': 'le service de streaming que vous avez choisi.',
+  'stored.wtw.theme': 'le thème choisi (sombre, clair ou automatique).',
+  'stored.wtw.lang': 'votre préférence de langue pour l’interface.',
+  'stored.wtw.installHintDismissed': 'une indication signalant que vous avez fermé le conseil d’ajout à l’écran d’accueil.',
+  'stored.wtw.cache.*': 'les réponses mises en cache (titres, disponibilités, pays), pour accélérer l’affichage et limiter les requêtes.',
+  'stored.wtw.quota': 'le compteur d’utilisation de la deuxième source, pour respecter sa limite mensuelle.',
+  'stored.files': 'Votre navigateur conserve aussi une copie des fichiers du site pour pouvoir l’ouvrir hors ligne. Cette copie ne contient aucune de vos données.',
+  'stored.none': 'Aucun cookie, aucun suivi, aucune mesure d’audience et aucun compte.',
+  'stored.cleared': 'Vos clés, résultats enregistrés, compteur d’utilisation et préférences ont été effacés de cet appareil.',
+
+  'editorial.title': 'Politique éditoriale',
+  'editorial.independent': 'Aucune publicité, aucun lien d’affiliation et aucun classement sponsorisé. Ce site n’est le service officiel d’aucune plateforme.',
+  'editorial.geoblocking': 'Ce site ne décrit ni ne recommande de moyens de contourner les restrictions géographiques et ne publie aucun lien vers de tels moyens.',
+  'editorial.collection': 'Le site ne collecte aucune donnée auprès des plateformes de streaming. Les données proviennent exclusivement des API officielles des fournisseurs de données.',
+
+  'attributions.title': 'Attributions',
+
+  'trademarks.title': 'Marques',
+  'trademarks.body': 'Les noms et marques cités appartiennent à leurs propriétaires respectifs. Ce site n’a aucune affiliation avec eux.',
+
+  'publisher.title': 'Éditeur',
+  'publisher.who': 'Ce site est édité sous le pseudonyme sofianehms par une personne physique agissant à titre non professionnel.',
+  'publisher.host': 'Hébergeur : GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.',
+  'publisher.contact': 'Pour contacter l’éditeur, vous pouvez {link}.',
+  'publisher.contactLink': 'ouvrir un ticket dans le dépôt du projet',
+  'publisher.contactUrl': 'https://github.com/sofianehms/wheretowatch/issues',
+};
