@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'acorn';
 
@@ -218,9 +218,9 @@ test('render rule detects literal text and accepts translated values', () => {
 
 test('render modules do not assign literal interface text', () => {
   const renderDir = 'src/render';
-  // The shell has no render modules yet.
-  const files = existsSync(renderDir) ? readdirSync(renderDir, { recursive: true }) : [];
-  for (const entry of files.filter((file) => /\.[cm]?js$/.test(file))) {
+  const files = readdirSync(renderDir, { recursive: true }).filter((file) => /\.[cm]?js$/.test(file));
+  assert.ok(files.length > 0, 'no render module was checked');
+  for (const entry of files) {
     const file = join(renderDir, entry);
     const source = readFileSync(file, 'utf8');
     const match = findLiteralText(source);
