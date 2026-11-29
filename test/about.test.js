@@ -4,8 +4,10 @@ import test from 'node:test';
 
 import { createCache } from '../src/api/cache.js';
 import { createQuota } from '../src/api/quota.js';
+import { setLocale } from '../src/i18n/strings.js';
 import { renderAbout, STORED_ITEMS } from '../src/render/about.js';
 import { renderFooter } from '../src/render/attribution.js';
+import { renderClearDialog } from '../src/render/settings.js';
 import { createSettings } from '../src/settings/keys.js';
 import { THEME_KEY } from '../src/theme.js';
 import { diskPath, requestUrl, scope, SHELL } from './shell-fixture.js';
@@ -121,6 +123,40 @@ test('"Clear my data" calls the handler', () => {
   assert.match(readFileSync('src/about.js', 'utf8'), /settings\.clearAll\(\)/);
 });
 
+test('the French About action opens a localized dialog including its failure state', (context) => {
+  setLocale('fr');
+  context.after(() => setLocale('en'));
+  let dialog;
+  let cancelled = 0;
+  const { nodes } = render({
+    onClear() {
+      dialog = renderClearDialog({
+        onCancel: () => { cancelled += 1; },
+        onConfirm: () => { throw new Error('Storage unavailable'); },
+      });
+    },
+  });
+  const button = nodes.find((node) => node.tag === 'button');
+  assert.equal(button.textContent, 'Effacer mes données');
+  button.onclick();
+  const elements = dialog.all();
+  assert.equal(elements.find((node) => node.attributes.id === dialog.attributes['aria-labelledby']).textContent,
+    'Effacer toutes les données de cet appareil ?');
+  assert.match(elements.find((node) => node.attributes.id === dialog.attributes['aria-describedby']).textContent,
+    /Vous devrez saisir à nouveau vos clés/);
+  const [cancel, confirm] = elements.filter((node) => node.tag === 'button');
+  assert.equal(dialog.initialFocus, cancel);
+  assert.equal(cancel.textContent, 'Annuler');
+  assert.equal(confirm.textContent, 'Effacer les données');
+  confirm.onclick();
+  const error = elements.find((node) => node.attributes.role === 'alert');
+  assert.equal(error.hidden, false);
+  assert.match(error.textContent, /Impossible de tout effacer/);
+  cancel.onclick();
+  dialog.onkeydown({ key: 'Escape', preventDefault() {} });
+  assert.equal(cancelled, 2);
+});
+
 test('the footer links to the page', () => {
   const container = new Node('div');
   renderFooter(container);
@@ -132,7 +168,7 @@ test('the page, its modules and its stylesheets are in the offline shell', () =>
   const html = readFileSync('about.html', 'utf8');
   const references = [...html.matchAll(/<(?:link rel="(?:stylesheet|icon|manifest)"|script)[^>]*?\b(?:href|src)="([^"]+)"/g)].map(([, path]) => path);
   assert.ok(references.includes('src/about.js'));
-  for (const path of ['about.html', 'src/render/about.js', 'src/i18n/en/about.js', ...references]) {
+  for (const path of ['about.html', 'src/render/about.js', 'src/i18n/en/about.js', 'src/i18n/fr/about.js', ...references]) {
     assert.ok(SHELL.has(requestUrl(path, scope).href), `not in SHELL: ${diskPath(requestUrl(path, scope))}`);
   }
 });

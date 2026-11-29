@@ -75,7 +75,7 @@ test('French falls back to English key by key', (context) => {
   frCommon.name = 'nom';
   frAbout.title = 'À propos';
   delete frAbout.back;
-  const about = localized('about', { title: 'About', back: 'Back {n}' });
+  const about = localized('about', { title: 'About', back: 'Back {n}' }, { fr: frAbout });
   setLocale('fr');
   assert.equal(t('common.name'), 'nom');
   assert.equal(t('common.brand'), 'wheretowatch');

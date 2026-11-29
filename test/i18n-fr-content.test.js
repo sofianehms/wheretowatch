@@ -11,7 +11,24 @@ import frVerdict from '../src/i18n/fr/verdict.js';
 import { setLocale, t } from '../src/i18n/strings.js';
 
 const parameters = (text) => [...text.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort();
-const absoluteWording = /\b(?:nulle[\s-]+part|jamais)\b|\b(?:introuvable|(?:non|pas)[\s-]+trouvé)e?s?\s+(?:partout|(?:dans\s+)?aucun\s+(?:pays|endroit))\b/iu;
+const absoluteWording = /(?<!\p{L})(?:nulle[\s-]+part|jamais|où\s+que\s+ce\s+soit)\b|\baucune?\s+(?:pays|endroit|région)\b(?!\s+couverte?\b)|\b(?:introuvables?|(?:non|pas)[\s-]+trouvée?s?)\s+partout\b/iu;
+
+test('the absolute wording check recognizes unqualified French claims', () => {
+  for (const text of [
+    'Ce titre n’est disponible nulle part.',
+    'Ce titre ne sera jamais disponible.',
+    'Ce titre n’a été trouvé dans aucun pays.',
+    'Ce titre est introuvable où que ce soit.',
+    "Aucune offre n'a été trouvée dans aucune région.",
+    'Ce titre n’est disponible dans aucun endroit.',
+    'Ce titre est introuvable partout.',
+  ]) {
+    assert.match(text, absoluteWording);
+  }
+  for (const text of ['Non trouvé dans 2 pays couverts.', 'Non trouvé dans aucun pays couvert.']) {
+    assert.doesNotMatch(text, absoluteWording);
+  }
+});
 
 for (const [area, en, fr] of [
   ['title', enTitle, frTitle],

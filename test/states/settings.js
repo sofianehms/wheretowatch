@@ -392,8 +392,8 @@ const languageScenario = {
       if (page.lang !== 'en' || heading() !== 'Settings') problems.push('English does not come back');
       radio('fr').click();
       await wait();
-      buttonNamed(root, 'Clear my data').click();
-      buttonNamed(root, 'Clear data').click();
+      buttonNamed(root, 'Effacer mes données').click();
+      buttonNamed(root, 'Effacer les données').click();
       await wait();
       if (page.lang !== 'en') problems.push('erasing the data does not return to the browser language');
     } finally {
