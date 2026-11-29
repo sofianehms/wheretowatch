@@ -65,7 +65,7 @@ test('a browser set to fr-FR with no preference gets French dates and country na
 
 test('French falls back to English key by key', (context) => {
   context.after(() => {
-    delete frCommon.name;
+    frCommon.name = 'wheretowatch';
     delete frAbout.title;
     setLocale('en');
   });
@@ -75,7 +75,8 @@ test('French falls back to English key by key', (context) => {
   setLocale('fr');
   assert.equal(t('common.name'), 'nom');
   assert.equal(t('common.brand'), 'wheretowatch');
-  assert.equal(t('search.label'), 'Search');
+  assert.equal(t('search.label'), 'Rechercher');
+  assert.equal(t('title.loading'), 'Checking availability…');
   assert.equal(t('search.missing'), 'search.missing');
   assert.equal(about('title'), 'À propos');
   assert.equal(about('back', { n: 1 }), 'Back 1');
@@ -87,7 +88,7 @@ test('French falls back to English key by key', (context) => {
 
 test('applying a locale declares it on the page and rewrites the static strings', (context) => {
   context.after(() => {
-    delete frCommon.name;
+    frCommon.name = 'wheretowatch';
     setLocale('en');
   });
   frCommon.name = 'nom';
