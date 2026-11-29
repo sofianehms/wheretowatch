@@ -83,9 +83,10 @@ export function createTmdbSource({
     });
   }
 
-  async function loadTitleData(key, kind, load, usable = () => true) {
+  // `current` rejects a fresh entry that should be asked again; it still serves if that request fails.
+  async function loadTitleData(key, kind, load, usable = () => true, current = () => true) {
     const cached = cache.get(key);
-    if (cached && usable(cached.value)) return { value: cached.value, stale: false };
+    if (cached && usable(cached.value) && current(cached.value)) return { value: cached.value, stale: false };
     try {
       const value = await load();
       cache.set(key, value, { kind, source });
@@ -98,12 +99,13 @@ export function createTmdbSource({
   }
 
   function loadDetails(ref, signal, usable) {
+    const language = getLocale();
     return loadTitleData(titleKeys.details(ref), 'metadata', async () => {
-      const data = await get(ref, { append_to_response: 'external_ids' }, signal);
+      const data = await get(ref, { append_to_response: 'external_ids', language }, signal);
       const imdbId = data.external_ids?.imdb_id ?? null;
       const title = toTitle({ ...data, media_type: ref.split('/')[0] });
-      return { imdbId, title: { ...title, imdbId } };
-    }, usable);
+      return { imdbId, title: { ...title, imdbId }, language };
+    }, usable, (details) => (details.language ?? 'en') === language);
   }
 
   return {
