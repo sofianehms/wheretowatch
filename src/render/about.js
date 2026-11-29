@@ -1,11 +1,11 @@
 // "About and privacy" page. Its text lives in src/i18n/en/about.js.
 import strings from '../i18n/en/about.js';
-import { t } from '../i18n/strings.js';
+import { localized, t } from '../i18n/strings.js';
 import { justWatchNotice, nightNotice } from './attribution.js';
 import { el, icon, richText, uniqueId } from './dom.js';
 
 // Own strings: the dictionary ships with this page, outside the first-load shell.
-export const aboutText = (key) => strings[key];
+export const aboutText = localized('about', strings);
 
 // Every name the app writes to local storage; `*` stands for the rest of a cached entry's name.
 export const STORED_ITEMS = [

@@ -1,8 +1,9 @@
 // Application shell: wires the services to the welcome, the search and the Settings screens.
 import { createTypeahead } from './core/typeahead.js';
+import { applyLocale, chooseLocale, getLocale } from './i18n/strings.js';
 import { DEGRADATION_TYPES, degradationBanners, offlineBanner, renderBanners, tmdbOnlyBanner } from './render/banners.js';
 import { renderHeader } from './render/header.js';
-import { render as renderSearch } from './render/search.js';
+import { forget as forgetSearch, render as renderSearch } from './render/search.js';
 import { renderSettings } from './render/settings.js';
 import { renderWelcome } from './render/welcome.js';
 import { applyTheme } from './theme.js';
@@ -12,14 +13,15 @@ import { applyTheme } from './theme.js';
  * @param {ReturnType<typeof import('./compose.js').compose>} app The composed services.
  * @param {ParentNode} root Where the screen slots (`#header`, `#welcome`, `#settings`, `#search-view`, `#search`) live.
  * @param {{launchQuery?: string | null, launchTitle?: string | null, onTitleLaunchComplete?: () => void, online?: boolean,
- *   onUnsavedChange?: (unsaved: boolean) => void}} [options]
+ *   onUnsavedChange?: (unsaved: boolean) => void, onLanguageChange?: () => void}} [options]
  *   A title link or query runs when the search screen first becomes available.
  *   `onUnsavedChange` follows whether the screen holds edits that a reload would lose.
+ *   `onLanguageChange` lets the caller redraw what it drew itself.
  * @returns {{setOnline: (online: boolean) => void}} Called when the network is lost or comes back.
  */
 export function startApp(app, root = document, {
   launchQuery = null, launchTitle = null, onTitleLaunchComplete, online = globalThis.navigator?.onLine !== false,
-  onUnsavedChange,
+  onUnsavedChange, onLanguageChange,
 } = {}) {
   const { store, settings } = app;
 
@@ -53,6 +55,8 @@ export function startApp(app, root = document, {
   // The title page needs the network: its code and styles load on the first choice, outside the offline shell.
   let titlePage = null;
   let pendingTitle = null;
+  // The language the open title was asked in: its name and details belong to it.
+  let titleLocale = null;
   // The answers of the title on screen, which the failure banners describe. Only the title page sets them:
   // a key tested, saved or removed leaves the result, and so its notice, until a new answer replaces it.
   let titleSources = null;
@@ -99,7 +103,10 @@ export function startApp(app, root = document, {
     }
   }
   function showTitle(title) {
+    const previous = pendingTitle;
     pendingTitle = title;
+    // Offline nothing is asked: a title opened again keeps the language it had.
+    if (connected || title !== previous) titleLocale = getLocale();
     // Fetched while the network is there: on a very first visit the worker does not serve this page yet.
     if (connected) loadOfflineView().catch(() => {});
     // Draws the way back before returning (once the view is loaded), so that it can take the focus.
@@ -114,6 +121,14 @@ export function startApp(app, root = document, {
       if (pendingTitle !== title) return;
       return typeof title === 'string' ? titlePage.showReference(title) : titlePage.show(title);
     }, () => {});
+  }
+
+  // An open title asked in another language starts over from its reference, which holds no text: a result,
+  // a load in progress and a retry then all ask in the active one. Offline, this waits for the network.
+  function relocalizeTitle() {
+    if (!connected || pendingTitle === null || titleLocale === getLocale()) return false;
+    showTitle(pendingTitle.ref ?? pendingTitle);
+    return true;
   }
 
   const typeahead = createTypeahead({
@@ -183,9 +198,11 @@ export function startApp(app, root = document, {
     if (!next) typeahead.stop();
     draw();
     // A title still loading starts over on the new connection (from the saved data when it is lost).
-    // Back online, so does one that was not saved or that the network failed.
-    if (pendingTitle !== null && (titlePage?.isLoading() || (next && (titlePage?.isUnsaved() || titlePage?.isCutOff())))) showTitle(pendingTitle);
-    else syncOffline();
+    // Back online, so does one that was not saved, that the network failed or whose language changed meanwhile.
+    if (!relocalizeTitle()) {
+      if (pendingTitle !== null && (titlePage?.isLoading() || (next && (titlePage?.isUnsaved() || titlePage?.isCutOff())))) showTitle(pendingTitle);
+      else syncOffline();
+    }
     if (next && shown === 'search') {
       loadImageConfiguration();
       runLaunch();
@@ -205,6 +222,82 @@ export function startApp(app, root = document, {
   let shown = null;
   let screen = null;
   let firstRun = false;
+
+  const headerFor = (view) => renderHeader({
+    settingsOpen: view === 'settings',
+    onOpenSettings: openSettings,
+    onCloseSettings: closeSettings,
+  });
+
+  function mountSettings(drafts) {
+    return renderSettings({
+      settings,
+      drafts,
+      checkKey: app.checkKey,
+      sources: app.sources,
+      onCountryChange: () => titlePage?.refresh(),
+      quotaLimit: app.quotaLimit,
+      quotaStatus: app.quota?.status,
+      cacheStats: app.cache?.stats,
+      durable: app.durable,
+      onUnsavedChange,
+      onLanguageChange: (next) => {
+        changeLanguage(next);
+        // The screen was redrawn: keep the keyboard on the choice just made.
+        screen.querySelector(`input[name^="language"][value="${next}"]`)?.focus();
+      },
+      // The first saved key ends the first run: go back to search.
+      onChange: () => {
+        // An unverified key stays on screen so the user can read the outcome and test again.
+        // Nor does the screen close while the other key is still being checked (leaving would cancel that save)
+        // or while the erasure confirmation waits for the user's decision.
+        syncBanners();
+        if (firstRun && settings.hasKey('tmdb') && !settings.isUnverified('tmdb') && !screen.pending() && !screen.confirming()) closeSettings();
+      },
+      onCleared: () => {
+        // Erasure also forgets the query typed before, so the next key starts from a blank search.
+        pendingLaunch = null;
+        if (pendingRef !== null) onTitleLaunchComplete?.();
+        pendingRef = null;
+        search.reset();
+        applyTheme('dark', root.ownerDocument ?? root);
+        // The language preference is gone too: back to the browser's.
+        const browser = chooseLocale(null, globalThis.navigator?.languages);
+        if (browser !== getLocale()) changeLanguage(browser);
+        closeSettings();
+      },
+    });
+  }
+
+  // Everything already drawn holds text of the previous language: draw it again, without reloading.
+  function changeLanguage(next) {
+    applyLocale(next, root.ownerDocument ?? root);
+
+    // The search field is rebuilt with its text; with no title open, its query runs again in the new language.
+    const text = searchSlot.querySelector?.('input')?.value ?? '';
+    typeahead.cancel();
+    forgetSearch(searchSlot);
+    draw({ status: 'idle', value: text });
+    if (pendingTitle === null && text.trim()) pendingLaunch = text;
+
+    // Offline, a result is redrawn from its data and any other state of an open title starts over.
+    if (!relocalizeTitle() && pendingTitle !== null && !titlePage?.refresh()) showTitle(pendingTitle);
+
+    const { banners } = store.get();
+    const rebuilt = { tmdbOnly: tmdbOnlyBanner, offline: offlineBanner };
+    store.set({ banners: banners.filter(({ type }) => !DEGRADATION_TYPES.has(type)).map((banner) => rebuilt[banner.type]?.() ?? banner) });
+    syncDegradation();
+
+    headerSlot.replaceChildren(headerFor(shown));
+    if (shown === 'settings') {
+      // The new screen takes over the drafts before the old one lets go, so they never count as dropped.
+      const previous = screen;
+      screen = mountSettings(previous.drafts());
+      previous.abort();
+      previous.replaceWith(screen);
+    }
+    onLanguageChange?.();
+  }
 
   function currentView({ settingsOpen }) {
     if (settingsOpen) return 'settings';
@@ -247,11 +340,7 @@ export function startApp(app, root = document, {
     const view = currentView(state);
     const changed = view !== shown;
     if (changed) {
-      headerSlot.replaceChildren(renderHeader({
-        settingsOpen: view === 'settings',
-        onOpenSettings: openSettings,
-        onCloseSettings: closeSettings,
-      }));
+      headerSlot.replaceChildren(headerFor(view));
     }
 
     searchView.hidden = view !== 'search';
@@ -272,34 +361,7 @@ export function startApp(app, root = document, {
     }
     if (view === 'welcome') welcomeSlot.append(renderWelcome({ onOpenSettings: openSettings }));
     if (view === 'settings') {
-      screen = renderSettings({
-        settings,
-        checkKey: app.checkKey,
-        sources: app.sources,
-        onCountryChange: () => titlePage?.refresh(),
-        quotaLimit: app.quotaLimit,
-        quotaStatus: app.quota?.status,
-        cacheStats: app.cache?.stats,
-        durable: app.durable,
-        onUnsavedChange,
-        // The first saved key ends the first run: go back to search.
-        onChange: () => {
-          // An unverified key stays on screen so the user can read the outcome and test again.
-          // Nor does the screen close while the other key is still being checked (leaving would cancel that save)
-          // or while the erasure confirmation waits for the user's decision.
-          syncBanners();
-          if (firstRun && settings.hasKey('tmdb') && !settings.isUnverified('tmdb') && !screen.pending() && !screen.confirming()) closeSettings();
-        },
-        onCleared: () => {
-          // Erasure also forgets the query typed before, so the next key starts from a blank search.
-          pendingLaunch = null;
-          if (pendingRef !== null) onTitleLaunchComplete?.();
-          pendingRef = null;
-          search.reset();
-          applyTheme('dark', root.ownerDocument ?? root);
-          closeSettings();
-        },
-      });
+      screen = mountSettings();
       settingsSlot.append(screen);
     }
     // Move the keyboard and screen reader position to the new screen, but not on first load.

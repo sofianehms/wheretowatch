@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'acorn';
 
-import { applyStaticStrings, countryName, formatDate, getLocale, languageName, setLocale, t } from '../src/i18n/strings.js';
+import {
+  applyLocale, applyStaticStrings, chooseLocale, compareText, countryName, formatDate, getLocale, languageName, localized, setLocale, t,
+} from '../src/i18n/strings.js';
+import frAbout from '../src/i18n/fr/about.js';
+import frCommon from '../src/i18n/fr/common.js';
+import { createSettings } from '../src/settings/keys.js';
 
 test('translations interpolate named parameters and preserve missing placeholders', () => {
   assert.equal(t('search.none.title', { q: '$& {other}' }), 'No movie or series matches “$& {other}”.');
@@ -20,7 +25,7 @@ test('unknown translations fall back to their keys', () => {
 
 test('unsupported locales fall back to English', () => {
   assert.equal(getLocale(), 'en');
-  setLocale('fr');
+  setLocale('de');
   assert.equal(getLocale(), 'en');
   assert.equal(t('search.label'), 'Search');
   setLocale('en');
@@ -30,6 +35,78 @@ test('unsupported locales fall back to English', () => {
 test('dates use a day, abbreviated month and year', () => {
   assert.equal(formatDate(new Date(2026, 10, 21)), '21 Nov 2026');
   assert.equal(formatDate(new Date(2026, 0, 5)), '5 Jan 2026');
+});
+
+test('the saved preference wins, then the first browser language the app speaks, then English', () => {
+  assert.equal(chooseLocale(null, ['fr-FR', 'en-US']), 'fr');
+  assert.equal(chooseLocale(null, ['FR']), 'fr');
+  assert.equal(chooseLocale(null, ['fr-CA']), 'fr');
+  assert.equal(chooseLocale(null, ['en-US', 'fr-FR']), 'en');
+  assert.equal(chooseLocale(null, ['de-DE', 'fr-FR']), 'fr');
+  assert.equal(chooseLocale(null, ['de-DE']), 'en');
+  assert.equal(chooseLocale(null, []), 'en');
+  assert.equal(chooseLocale(null), 'en');
+  assert.equal(chooseLocale('en', ['fr-FR']), 'en');
+  assert.equal(chooseLocale('fr', ['en-US']), 'fr');
+  assert.equal(chooseLocale('de', ['fr-FR']), 'fr');
+});
+
+test('a browser set to fr-FR with no preference gets French dates and country names', (context) => {
+  context.after(() => setLocale('en'));
+  const settings = createSettings({ storage: { getItem: () => null }, navigatorLike: { language: 'fr-FR' } });
+  setLocale(chooseLocale(settings.getPref('lang'), ['fr-FR']));
+  assert.equal(formatDate(new Date(2026, 10, 21)), '21 nov. 2026');
+  assert.equal(formatDate(new Date(2026, 0, 5)), '5 janv. 2026');
+  assert.equal(countryName('DE'), 'Allemagne');
+  assert.equal(countryName('US'), 'États-Unis');
+  assert.equal(languageName('ja'), 'japonais');
+  assert.deepEqual(['Zambie', 'Égypte', 'France'].sort(compareText), ['Égypte', 'France', 'Zambie']);
+});
+
+test('French falls back to English key by key', (context) => {
+  context.after(() => {
+    delete frCommon.name;
+    delete frAbout.title;
+    setLocale('en');
+  });
+  frCommon.name = 'nom';
+  frAbout.title = 'À propos';
+  const about = localized('about', { title: 'About', back: 'Back {n}' });
+  setLocale('fr');
+  assert.equal(t('common.name'), 'nom');
+  assert.equal(t('common.brand'), 'wheretowatch');
+  assert.equal(t('search.label'), 'Search');
+  assert.equal(t('search.missing'), 'search.missing');
+  assert.equal(about('title'), 'À propos');
+  assert.equal(about('back', { n: 1 }), 'Back 1');
+  assert.equal(about('constructor'), 'constructor');
+  setLocale('en');
+  assert.equal(t('common.name'), 'wheretowatch');
+  assert.equal(about('title'), 'About');
+});
+
+test('applying a locale declares it on the page and rewrites the static strings', (context) => {
+  context.after(() => {
+    delete frCommon.name;
+    setLocale('en');
+  });
+  frCommon.name = 'nom';
+  const attributes = {};
+  const heading = { dataset: { i18n: 'common.name' }, textContent: '' };
+  const doc = {
+    documentElement: { setAttribute: (name, value) => { attributes[name] = value; } },
+    querySelectorAll: () => [heading],
+  };
+  applyLocale('fr', doc);
+  assert.equal(attributes.lang, 'fr');
+  assert.equal(heading.textContent, 'nom');
+  applyLocale('de', doc);
+  assert.equal(attributes.lang, 'en');
+  assert.equal(heading.textContent, 'wheretowatch');
+});
+
+test('every English area has a French file', () => {
+  assert.deepEqual(readdirSync('src/i18n/fr').sort(), readdirSync('src/i18n/en').sort());
 });
 
 test('country and language names fall back to the original code', () => {
@@ -141,9 +218,9 @@ test('render rule detects literal text and accepts translated values', () => {
 
 test('render modules do not assign literal interface text', () => {
   const renderDir = 'src/render';
-  // The shell has no render modules yet.
-  const files = existsSync(renderDir) ? readdirSync(renderDir, { recursive: true }) : [];
-  for (const entry of files.filter((file) => /\.[cm]?js$/.test(file))) {
+  const files = readdirSync(renderDir, { recursive: true }).filter((file) => /\.[cm]?js$/.test(file));
+  assert.ok(files.length > 0, 'no render module was checked');
+  for (const entry of files) {
     const file = join(renderDir, entry);
     const source = readFileSync(file, 'utf8');
     const match = findLiteralText(source);

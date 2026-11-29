@@ -1,10 +1,11 @@
 // Reference-country selector of Settings. Loaded on demand: it needs the network for the country list.
 import country from '../i18n/en/country.js';
-import { countryName } from '../i18n/strings.js';
+import { compareText, countryName, localized } from '../i18n/strings.js';
 import { el, icon, uniqueId } from './dom.js';
 
 // Own strings: the dictionary ships with this module, outside the offline shell.
-const t = (key) => country[key.replace('country.', '')];
+const text = localized('country', country);
+const t = (key) => text(key.replace('country.', ''));
 
 // The select and disclosure styles live with the title page styles, which load only when needed (once per page).
 export function loadTitleStyles(doc = document) {
@@ -52,7 +53,7 @@ export function renderCountry({ settings, sources, onCountryChange }) {
     // The saved country always stays selectable, even when no source lists it.
     const all = [...new Set([...codes, current()].filter(Boolean))]
       .map((code) => ({ code, name: countryName(code.toUpperCase()) }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => compareText(a.name, b.name));
     select.replaceChildren(...all.map(({ code, name }) => el('option', '', name, { value: code })));
     select.value = current();
     select.disabled = false;

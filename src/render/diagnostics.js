@@ -1,16 +1,16 @@
 // Collapsible diagnostics section of Settings. Loaded on demand; it reads local state only.
 import { recentErrors } from '../api/diagnostics.js';
 import strings from '../i18n/en/diagnostics.js';
-import { formatNumber, formatResetDate } from '../i18n/strings.js';
+import { formatDateTime, formatNumber, formatResetDate, localized } from '../i18n/strings.js';
 import { loadTitleStyles } from './country.js';
 import { el, icon } from './dom.js';
 
 // Own strings: the dictionary ships with this module, outside the first-load shell.
-const t = (key, params = {}) => strings[key].replace(/\{(\w+)\}/g, (placeholder, name) => params[name] ?? placeholder);
+const t = localized('diagnostics', strings);
 
-const formatTime = (date) => new Intl.DateTimeFormat('en-GB', {
+const formatTime = (date) => formatDateTime(date, {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit',
-}).format(date);
+});
 
 /**
  * @param {object} options
@@ -46,7 +46,7 @@ export function renderDiagnostics({ quotaStatus, cacheStats }) {
     for (const { type, host, path, date } of errors) {
       const item = el('li');
       item.append(
-        el('strong', '', strings[`type.${type}`] ?? type), ' ',
+        el('strong', '', Object.hasOwn(strings, `type.${type}`) ? t(`type.${type}`) : type), ' ',
         el('span', 'muted', formatTime(date)),
         el('code', '', host + path),
       );

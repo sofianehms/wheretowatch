@@ -13,7 +13,7 @@ import notFound from './fixtures/tmdb/error-404.js';
 const movie = { mediaType: 'movie', tmdbId: movieDetails.id, imdbId: null, ref: 'movie/900001' };
 const series = { mediaType: 'tv', tmdbId: seriesDetails.id, imdbId: null, ref: 'tv/900002' };
 
-function setup(respond) {
+function setup(respond, { getLocale } = {}) {
   const calls = [];
   const entries = new Map();
   const clock = { time: Date.UTC(2026, 10, 23) };
@@ -29,7 +29,7 @@ function setup(respond) {
     },
   });
   const source = createTmdbSource({
-    cache, now, getToken: () => 'fixture-authorization',
+    cache, now, getLocale, getToken: () => 'fixture-authorization',
     http: (url, options) => request(url, {
       ...options,
       fetchImpl(url, { signal }) {
@@ -54,7 +54,7 @@ test('starts both movie requests in parallel and normalizes offers with provider
     endpoint.endsWith('/watch/providers') ? Response.json(movieProviders) : pendingDetails);
   const pending = source.getAvailability(movie);
   assert.deepEqual(calls, [
-    '/3/movie/900001?append_to_response=external_ids',
+    '/3/movie/900001?append_to_response=external_ids&language=en',
     '/3/movie/900001/watch/providers',
   ]);
   releaseDetails(Response.json(movieDetails));
@@ -89,7 +89,7 @@ test('uses series endpoints and preserves a missing IMDb identifier', async () =
   ));
   const snapshot = await source.getAvailability(series);
   assert.deepEqual(calls, [
-    '/3/tv/900002?append_to_response=external_ids',
+    '/3/tv/900002?append_to_response=external_ids&language=en',
     '/3/tv/900002/watch/providers',
   ]);
   assert.equal(snapshot.status, 'offers');
@@ -219,5 +219,25 @@ test('reuses both cached responses for 24 hours and refreshes details independen
 
   clock.time++;
   assert.deepEqual(await source.getAvailability(movie), beforeMetadataExpiry);
-  assert.deepEqual(calls.slice(4), ['/3/movie/900001?append_to_response=external_ids']);
+  assert.deepEqual(calls.slice(4), ['/3/movie/900001?append_to_response=external_ids&language=en']);
+});
+
+test('asks for details in the active language and keeps the other language when that request fails', async () => {
+  let locale = 'en';
+  let online = true;
+  const { source, calls } = setup((endpoint) => (online ? movieResponse(endpoint) : Promise.reject(new TypeError('offline'))), {
+    getLocale: () => locale,
+  });
+  await source.getTitle(movie.ref);
+  locale = 'fr';
+  await source.getTitle(movie.ref);
+  await source.getTitle(movie.ref);
+  assert.deepEqual(calls, [
+    '/3/movie/900001?append_to_response=external_ids&language=en',
+    '/3/movie/900001?append_to_response=external_ids&language=fr',
+  ]);
+  locale = 'en';
+  online = false;
+  assert.equal((await source.getTitle(movie.ref)).title, movieDetails.title);
+  assert.match(calls.at(-1), /language=en$/);
 });

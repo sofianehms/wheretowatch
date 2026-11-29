@@ -42,6 +42,9 @@ const errorTexts = {
 
 const controllers = new WeakMap();
 
+/** Drop what was built in `container`: the next render starts over, in the active language. */
+export const forget = (container) => controllers.delete(container);
+
 function initials(title) {
   return title.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => [...word][0].toUpperCase()).join('');
 }

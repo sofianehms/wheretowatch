@@ -1,6 +1,6 @@
 // "All services" view: what the reference country offers, by offer type, with the source of each line.
 import { homeKind } from '../core/verdict.js';
-import { countryName, formatNumber, t } from '../i18n/strings.js';
+import { compareText, countryName, formatNumber, t } from '../i18n/strings.js';
 import { el, icon, uniqueId } from './dom.js';
 import { serviceLogo } from './service-logo.js';
 
@@ -28,7 +28,7 @@ export function offersAtHome(reconciledAll, offers, home) {
         sources: SOURCES.filter((id) => ofType.some((offer) => offer.key === key && offer.source === id)),
       };
     });
-    if (services.length > 0) groups.push({ type, services: services.sort((a, b) => a.name.localeCompare(b.name)) });
+    if (services.length > 0) groups.push({ type, services: services.sort((a, b) => compareText(a.name, b.name)) });
   }
   return groups;
 }

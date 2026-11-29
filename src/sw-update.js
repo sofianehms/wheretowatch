@@ -43,6 +43,7 @@ const NO_EDITS = { here: () => false, onChange() {}, anywhere: async () => false
  * @param {Element} slot Where the banner is announced.
  * @param {() => void} reload
  * @param {Pick<ReturnType<typeof createEditGuard>, 'here' | 'onChange' | 'anywhere'>} [edits]
+ * @returns {Promise<() => void>} Redraws the banner, if shown, in the active language.
  */
 export async function watchForUpdate(container, registering, slot, reload, edits = NO_EDITS) {
   let state = 'idle';
@@ -96,4 +97,7 @@ export async function watchForUpdate(container, registering, slot, reload, edits
   registration.addEventListener('updatefound', () => follow(registration.installing));
   follow(registration.installing);
   offer();
+  return () => {
+    if (slot.firstChild) show(state === 'blocked' || state === 'deferred');
+  };
 }
