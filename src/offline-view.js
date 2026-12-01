@@ -1,5 +1,5 @@
 // Without a network: the titles viewed on this device, read from the saved data.
-import { formatDate, formatNumber, t } from './i18n/strings.js';
+import { formatDate, formatNumber, getLocale, t } from './i18n/strings.js';
 import { el, uniqueId } from './render/dom.js';
 import { assessTitle } from './title-page.js';
 
@@ -12,9 +12,8 @@ function initials(name) {
 function summary({ kind, count, service }) {
   if (kind !== 'available' && kind !== 'notFound') return t('search.offline.insufficient', { service });
   if (count === null) return t(`search.offline.${kind}.uncounted`, { service });
-  const form = count === 1 ? 'country' : 'countries';
-  const key = kind === 'notFound' ? `verdict.covered.${form}` : `verdict.${form}`;
-  return t(`search.offline.${kind}`, { service, countries: t(key, { count: formatNumber(count) }) });
+  const form = new Intl.PluralRules(getLocale()).select(count);
+  return t(`search.offline.${kind}.${form}`, { service, count: formatNumber(count) });
 }
 
 function row({ title, snapshots, coverage, fetchedAt }, settings, onChoose) {

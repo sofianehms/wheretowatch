@@ -5,7 +5,6 @@ import { createQuota } from '../../src/api/quota.js';
 import { startApp } from '../../src/app.js';
 import { renderClearDialog, renderSettings } from '../../src/render/settings.js';
 import { renderWelcome } from '../../src/render/welcome.js';
-import frSettings from '../../src/i18n/fr/settings.js';
 import { getLocale, setLocale } from '../../src/i18n/strings.js';
 import { createSettings } from '../../src/settings/keys.js';
 import { createStore } from '../../src/state.js';
@@ -340,7 +339,6 @@ const diagnosticsScenarios = [
 ];
 
 // The real shell: a language chosen in Settings redraws it in place, keeping the typed key and the search.
-// The French dictionary is filled for the duration only, so that the change shows on screen.
 const languageScenario = {
   name: 'Settings · language changed without a reload',
   async render(container) {
@@ -362,7 +360,6 @@ const languageScenario = {
     const radio = (value) => root.querySelector(`input[name^="language"][value="${value}"]`);
     const heading = () => root.querySelector('#header h1')?.textContent;
     const countries = () => [...root.querySelectorAll('.settings select option')].map((option) => option.textContent).join();
-    Object.assign(frSettings, { title: 'Réglages', 'language.title': 'Langue' });
     try {
       type(root.querySelector('#search input'), 'harbour');
       await wait(400);
@@ -392,13 +389,11 @@ const languageScenario = {
       if (page.lang !== 'en' || heading() !== 'Settings') problems.push('English does not come back');
       radio('fr').click();
       await wait();
-      buttonNamed(root, 'Clear my data').click();
-      buttonNamed(root, 'Clear data').click();
+      buttonNamed(root, 'Effacer mes données').click();
+      buttonNamed(root, 'Effacer les données').click();
       await wait();
       if (page.lang !== 'en') problems.push('erasing the data does not return to the browser language');
     } finally {
-      delete frSettings.title;
-      delete frSettings['language.title'];
       setLocale('en');
       page.lang = 'en';
       // The erasure applied the default theme to the whole gallery.

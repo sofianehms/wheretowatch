@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TTL_BY_KIND } from '../src/api/cache.js';
 import { compose } from '../src/compose.js';
+import { getLocale, setLocale } from '../src/i18n/strings.js';
+import { renderOffline } from '../src/offline-view.js';
+import { saAbsent } from './fixtures/reconcile/scenarios.js';
 import show from './fixtures/sa/movie.js';
 import countries from './fixtures/sa/countries.js';
 import details from './fixtures/tmdb/movie-details.js';
@@ -11,6 +14,53 @@ const ref = show.tmdbId;
 const title = { mediaType: 'movie', tmdbId: details.id, ref };
 const otherRef = 'movie/900002';
 const start = Date.UTC(2026, 10, 19, 12);
+
+test('French offline rows localize both availability summaries with and without country counts', (t) => {
+  const previousLocale = getLocale();
+  t.after(() => setLocale(previousLocale));
+  setLocale('fr');
+
+  const metadata = [];
+  t.after(() => { delete globalThis.document; });
+  globalThis.document = {
+    createElement: () => ({
+      setAttribute() {}, append() {}, addEventListener() {},
+      set textContent(value) {
+        if (this.className === 'option__meta') metadata.push(value);
+      },
+    }),
+  };
+
+  const [snapshot] = saAbsent.snapshots;
+  const [netflix, other] = snapshot.offers;
+  const entry = (offers, covered, status = 'fresh') => ({
+    title: { ...title, title: details.title },
+    snapshots: [{ ...snapshot, offers, status: offers.length ? 'offers' : 'empty' }],
+    coverage: { tmdb: { status, countries: covered } },
+    fetchedAt: snapshot.fetchedAt,
+  });
+  renderOffline({ replaceChildren() {} }, {
+    entries: [
+      entry([netflix], ['fr']),
+      entry([netflix, { ...netflix, country: 'ca' }], ['fr', 'ca']),
+      entry([{ ...other, country: 'fr' }], ['fr']),
+      entry([other], ['fr', 'ca']),
+      entry([netflix], null, 'unknown'),
+      entry([other], null, 'unknown'),
+      entry([], ['fr']),
+    ],
+    settings: { getPref: () => null },
+  });
+  assert.deepEqual(metadata, [
+    'Netflix : 1 pays',
+    'Netflix : 2 pays',
+    'Netflix : aucun résultat dans 1 pays couvert',
+    'Netflix : aucun résultat dans 2 pays couverts',
+    'Netflix : disponible',
+    'Netflix : aucun résultat',
+    'Netflix : données insuffisantes',
+  ].map((summary) => `${summary} · données du 21 nov. 2026`));
+});
 
 // A visit online fills the cache, then every request is forbidden.
 async function visited(t, { enableSa = true } = {}) {

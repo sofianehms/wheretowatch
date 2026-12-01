@@ -1,2 +1,19 @@
-// French strings of the "diagnostics" area. A missing key falls back to English.
-export default {};
+export default {
+  title: 'Diagnostics',
+  help: 'Ces informations restent sur cet appareil. Les clés et les paramètres d’adresse ne sont pas enregistrés.',
+  quota: 'Appels mensuels pour les données de langue',
+  'quota.value': '{used} sur {limit} utilisés · réinitialisation le {date}',
+  'quota.unknown': 'Données non disponibles pour le moment',
+  cache: 'Résultats enregistrés',
+  'cache.value': '{entries} entrées · {size} Ko',
+  errors: 'Erreurs récentes',
+  'errors.empty': 'Aucune erreur depuis l’ouverture de l’app.',
+  'type.auth': 'Accès refusé',
+  'type.notFound': 'Introuvable',
+  'type.rateLimited': 'Trop de requêtes',
+  'type.quota': 'Limite d’appels atteinte',
+  'type.network': 'Erreur de connexion',
+  'type.offline': 'Hors ligne',
+  'type.timeout': 'Délai de réponse dépassé',
+  'type.server': 'Erreur du service',
+};
