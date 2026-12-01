@@ -1,7 +1,8 @@
+import { applyLocale, chooseLocale, getLocale } from '../src/i18n/strings.js';
 import { installStateRules } from './states-sim.js';
+import { isUnderTapSize, minimumTargetSize } from './states/kit.js';
 
 const targets = 'button, a[href], input, select, summary, label:has(input[type="radio"]), [role="option"], [tabindex]';
-const minimumTargetSize = 44;
 
 function checkTargets(container) {
   const problems = [];
@@ -22,7 +23,7 @@ function checkTargets(container) {
       && [...target.parentElement.childNodes].some((node) => node !== target && node.textContent.trim());
     if (insideSentence) continue;
     const { width, height } = target.getBoundingClientRect();
-    if (width < minimumTargetSize || height < minimumTargetSize) {
+    if (isUnderTapSize(width) || isUnderTapSize(height)) {
       const label = target.getAttribute('aria-label') || target.textContent.trim() || target.id;
       problems.push(`<${target.localName}>${label ? ` "${label}"` : ''} is ${width} × ${height} px (minimum 44 × 44 px)`);
     }
@@ -37,6 +38,14 @@ async function renderView() {
   const view = new URLSearchParams(location.search).get('view');
   if (!view || !/^[a-z][a-z0-9-]*$/.test(view)) return ['Choose a valid states view.'];
 
+  const locale = chooseLocale(localStorage.getItem('wtw.lang'), navigator.languages);
+  const restoreLocale = (container) => {
+    if (getLocale() !== locale) {
+      container.lang = getLocale();
+      applyLocale(locale);
+    }
+  };
+  applyLocale(locale);
   installStateRules();
   const { default: scenarios, check } = await import(`./states/${view}.js`);
   const list = document.querySelector('#scenarios');
@@ -47,7 +56,9 @@ async function renderView() {
     const section = document.createElement('section');
     const heading = document.createElement('h2');
     heading.textContent = scenario.name;
+    heading.lang = 'en';
     const container = document.createElement('div');
+    if (view === 'components') container.lang = 'en';
     section.append(heading, container);
     list.append(section);
     try {
@@ -55,6 +66,8 @@ async function renderView() {
       rendered.push({ scenario, container });
     } catch (error) {
       problems.push(`${scenario.name}: ${error.message}`);
+    } finally {
+      restoreLocale(container);
     }
   }
 
@@ -67,6 +80,8 @@ async function renderView() {
       problems.push(...issues.map((problem) => `${scenario.name}: ${problem}`));
     } catch (error) {
       problems.push(`${scenario.name}: ${error.message}`);
+    } finally {
+      restoreLocale(container);
     }
   }
   const issues = await check?.() ?? [];

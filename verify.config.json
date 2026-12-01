@@ -2,17 +2,22 @@
   "root": ".",
   "pages": [
     "/",
+    "/about.html",
+    { "path": "/?q=x", "lighthouse": false },
+    { "path": "/404.html", "lighthouse": false },
     { "path": "/test/states.html?view=components", "lighthouse": false },
     { "path": "/test/states.html?view=search", "lighthouse": false },
     { "path": "/test/states.html?view=title", "lighthouse": false },
     { "path": "/test/states.html?view=settings", "lighthouse": false },
     { "path": "/test/states.html?view=banners", "lighthouse": false },
-    { "path": "/test/states.html?view=install", "lighthouse": false }
+    { "path": "/test/states.html?view=install", "lighthouse": false },
+    { "path": "/test/states.html?view=offline", "lighthouse": false }
   ],
   "viewports": [
     { "name": "mobile", "width": 390, "height": 844, "mobile": true },
     { "name": "desktop", "width": 1280, "height": 800, "mobile": false }
   ],
+  "locales": ["en", "fr"],
   "schemes": ["dark", "light"],
   "thresholds": { "accessibility": 95, "best-practices": 90, "seo": 90, "performance": 90 }
 }

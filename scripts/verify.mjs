@@ -8,6 +8,10 @@ import AxeBuilder from '@axe-core/playwright';
 import lighthouse from 'lighthouse';
 import * as chromeLauncher from 'chrome-launcher';
 import { startServer } from './serve.mjs';
+import { checkPwa, checkUpdate } from './check-pwa.mjs';
+import enNotFound from '../src/i18n/en/not-found.js';
+import frNotFound from '../src/i18n/fr/not-found.js';
+import movieDetails from '../test/fixtures/tmdb/movie-details.js';
 
 const startedAt = performance.now();
 const cfg = JSON.parse(fs.readFileSync('verify.config.json', 'utf8'));
@@ -49,6 +53,20 @@ const browser = await chromium.launch({ executablePath: chromePath, args: sandbo
 function checkOrigin(url, report) {
   const requestOrigin = new URL(url).origin;
   if (!allowedOrigins.has(requestOrigin)) report(`unauthorized request origin: ${requestOrigin}`);
+}
+
+// Fictional artwork named by the state galleries: posters of the search view, service logos of the title view.
+const fixtureImages = {
+  search: /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/(?:poster|p[0-7])\.jpg$/,
+  title: /^https:\/\/image\.tmdb\.org\/t\/p\/w45\/logo-\d+\.png$/,
+};
+
+async function prepareImageFixtures(ctx, route) {
+  for (const [view, pattern] of Object.entries(fixtureImages)) {
+    if (route !== `${statesPath}?view=${view}`) continue;
+    // Served from a local file: the checks never depend on the image host.
+    await ctx.route(pattern, (image) => image.fulfill({ path: 'icons/icon-192.png' }));
+  }
 }
 
 async function prepareTheme(ctx, preference) {
@@ -164,6 +182,53 @@ async function checkSubpath() {
   else ok(`${label} (console, service worker activated, manifest loaded)`);
 }
 
+async function checkTitleLaunch() {
+  const label = 'direct title launch';
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const problems = new Set();
+  const requests = [];
+  try {
+    await ctx.addInitScript(() => localStorage.setItem('wtw.key.tmdb', 'fixture-placeholder'));
+    await ctx.route('https://api.themoviedb.org/3/**', async (route) => {
+      const { pathname } = new URL(route.request().url());
+      requests.push(pathname);
+      const fixtures = {
+        '/3/configuration': {},
+        '/3/movie/238': { ...movieDetails, id: 238, poster_path: null },
+        '/3/movie/238/watch/providers': { results: {} },
+        '/3/watch/providers/regions': { results: [] },
+      };
+      if (!(pathname in fixtures)) problems.add(`unexpected source request: ${pathname}`);
+      await route.fulfill({ json: fixtures[pathname] ?? {} });
+    });
+    const page = await ctx.newPage();
+    page.on('console', (message) => {
+      if (message.type() === 'error') problems.add(`console error: ${message.text()}`);
+    });
+    page.on('pageerror', (error) => problems.add(`page error: ${error.message}`));
+    await page.goto(origin + '/?t=movie/238&q=ignored&keep=yes#main');
+    await page.waitForURL(origin + '/?keep=yes#main', { timeout: 5000 });
+    await page.getByRole('heading', { name: movieDetails.title, exact: true }).waitFor({ timeout: 5000 });
+    const titleRequests = requests.filter((path) => path.startsWith('/3/movie/'));
+    if (titleRequests.join() !== '/3/movie/238,/3/movie/238/watch/providers') {
+      problems.add('expected one details request followed by one availability request');
+    }
+
+    requests.length = 0;
+    await page.goto(origin + '/?t=tv/abc', { waitUntil: 'networkidle' });
+    if (page.url() !== origin + '/' || await page.locator('#title h1').count()) {
+      problems.add('malformed reference did not leave a clean search screen');
+    }
+    if (requests.some((path) => path !== '/3/configuration')) problems.add('malformed reference requested source data');
+  } catch (error) {
+    problems.add(error.message);
+  } finally {
+    await ctx.close();
+  }
+  if (problems.size) problems.forEach((problem) => fail(`${label}: ${problem}`));
+  else ok(`${label} (details, availability, query priority, URL cleanup, invalid reference, console)`);
+}
+
 async function checkTextZoom(route) {
   const width = 390;
   const label = `${route} 200% text zoom at ${width}px`;
@@ -193,7 +258,7 @@ async function checkTextZoom(route) {
 }
 
 try {
-  console.log(`verify: ${pages.length} page(s) x ${cfg.viewports.length} viewport(s) x ${cfg.schemes.length} theme(s)`);
+  console.log(`verify: ${pages.length} page(s) x ${cfg.viewports.length} viewport(s) x ${cfg.schemes.length} theme(s) x ${cfg.locales.length} locale(s)`);
   for (const { path: route } of pages) {
     for (const { preference, system, theme, scheme } of [
       { preference: null, system: 'light', theme: 'dark', scheme: 'dark' },
@@ -207,6 +272,7 @@ try {
       const report = (problem) => problems.add(problem);
       try {
         ctx.on('request', (request) => checkOrigin(request.url(), report));
+        await prepareImageFixtures(ctx, route);
         await prepareTheme(ctx, preference);
         const page = await ctx.newPage();
         await page.goto(origin + route, { waitUntil: 'networkidle' });
@@ -218,39 +284,77 @@ try {
       else ok(label);
     }
 
-    for (const vp of cfg.viewports) {
-      for (const scheme of cfg.schemes) {
-        const label = `${route} ${vp.name} ${scheme}`;
-        const ctx = await browser.newContext({
-          viewport: { width: vp.width, height: vp.height }, colorScheme: scheme === 'dark' ? 'light' : 'dark',
-          isMobile: !!vp.mobile, hasTouch: !!vp.mobile, deviceScaleFactor: vp.mobile ? 2 : 1,
-        });
-        const problems = new Set();
-        const report = (problem) => problems.add(problem);
-        ctx.on('request', (request) => checkOrigin(request.url(), report));
-        await prepareTheme(ctx, scheme);
-        const page = await ctx.newPage();
-        page.on('console', (m) => { if (m.type() === 'error') report(`console error: ${m.text()}`); });
-        page.on('pageerror', (e) => report(`page error: ${e.message}`));
-        page.on('requestfailed', (r) => { if (new URL(r.url()).origin === origin) report(`request failed: ${r.url()}`); });
-        const resp = await page.goto(origin + route, { waitUntil: 'networkidle' });
-        if (!resp || resp.status() >= 400) report(`HTTP ${resp ? resp.status() : 'none'}`);
-        if (isStatesPage(route)) await checkStates(page, report);
-        await checkTheme(page, scheme, scheme, report);
-        const name = `${route.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'index'}-${vp.name}-${scheme}.png`;
-        await page.screenshot({ path: path.join(shotsDir, name), fullPage: true });
-        await checkOverflow(page, vp.width, report);
-        const axe = await new AxeBuilder({ page }).analyze();
-        for (const v of axe.violations.filter((x) => ['serious', 'critical'].includes(x.impact))) {
-          report(`axe ${v.impact}: ${v.id} (${v.nodes.length} node(s))`);
+    for (const locale of cfg.locales) {
+      for (const vp of cfg.viewports) {
+        for (const scheme of cfg.schemes) {
+          const label = `${route} ${vp.name} ${scheme} ${locale}`;
+          const ctx = await browser.newContext({
+            viewport: { width: vp.width, height: vp.height }, colorScheme: scheme === 'dark' ? 'light' : 'dark',
+            isMobile: !!vp.mobile, hasTouch: !!vp.mobile, deviceScaleFactor: vp.mobile ? 2 : 1,
+          });
+          const problems = new Set();
+          const report = (problem) => problems.add(problem);
+          ctx.on('request', (request) => checkOrigin(request.url(), report));
+          await prepareImageFixtures(ctx, route);
+          await prepareTheme(ctx, scheme);
+          await ctx.addInitScript((language) => {
+            if (window === window.top) localStorage.setItem('wtw.lang', language);
+          }, locale);
+          const page = await ctx.newPage();
+          page.on('console', (m) => { if (m.type() === 'error') report(`console error: ${m.text()}`); });
+          page.on('pageerror', (e) => report(`page error: ${e.message}`));
+          page.on('requestfailed', (r) => { if (new URL(r.url()).origin === origin) report(`request failed: ${r.url()}`); });
+          const resp = await page.goto(origin + route, { waitUntil: 'networkidle' });
+          if (!resp || resp.status() >= 400) report(`HTTP ${resp ? resp.status() : 'none'}`);
+          if (isStatesPage(route)) await checkStates(page, report);
+          await checkTheme(page, scheme, scheme, report);
+          if (await page.locator('html').getAttribute('lang') !== locale) {
+            report(`expected document language ${locale}`);
+          }
+          if (route === '/404.html') {
+            const copy = { en: enNotFound, fr: frNotFound }[locale];
+            for (const [selector, key] of [
+              ['title', 'title'], ['main h1', 'heading'], ['main p', 'message'], ['main a', 'back'],
+            ]) {
+              if (await page.locator(selector).textContent() !== copy[key]) {
+                report(`expected localized 404 ${key}`);
+              }
+            }
+            if (await page.locator('meta[name="description"]').getAttribute('content') !== copy.description) {
+              report('expected localized 404 description');
+            }
+          }
+          const name = `${route.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'index'}-${vp.name}-${scheme}-${locale}.png`;
+          await page.screenshot({ path: path.join(shotsDir, name), fullPage: true });
+          await checkOverflow(page, vp.width, report);
+          // The states gallery stacks many independent screens on one page, so the same landmark names repeat
+          // across screens by construction: landmark uniqueness is checked screen by screen, in isolation, and
+          // every other rule, at every impact level, applies to the whole page as everywhere else.
+          const builder = new AxeBuilder({ page });
+          if (isStatesPage(route)) builder.disableRules(['landmark-unique']);
+          const axe = await builder.analyze();
+          for (const v of axe.violations) {
+            report(`axe ${v.impact}: ${v.id} (${v.nodes.length} node(s))`);
+          }
+          if (isStatesPage(route)) {
+            const screens = await page.locator('#scenarios > section').count();
+            for (let i = 1; i <= screens; i += 1) {
+              const isolated = await new AxeBuilder({ page }).include(`#scenarios > section:nth-child(${i})`).withRules(['landmark-unique']).analyze();
+              for (const v of isolated.violations) {
+                const name = await page.locator(`#scenarios > section:nth-child(${i}) > h2`).textContent();
+                report(`axe ${v.impact}: ${v.id} in "${name}" (${v.nodes.length} node(s))`);
+              }
+            }
+          }
+          await ctx.close();
+          problems.size ? problems.forEach((p) => fail(`${label}: ${p}`)) : ok(`${label} (theme, origin, axe, layout, console)`);
         }
-        await ctx.close();
-        problems.size ? problems.forEach((p) => fail(`${label}: ${p}`)) : ok(`${label} (theme, origin, axe, layout, console)`);
       }
     }
   }
 
   await checkSubpath();
+  await checkTitleLaunch();
   await checkTextZoom('/');
   await checkTextZoom(pages.find((page) => isStatesPage(page.path)).path);
 
@@ -271,6 +375,16 @@ try {
                  : ok(`lighthouse ${route}: ${line}`);
     }
   } finally { await chrome.kill(); }
+
+  const offlineLabel = 'offline scenario';
+  const offlineProblems = await checkPwa({ browser, origin, shotsDir });
+  if (offlineProblems.length) offlineProblems.forEach((p) => fail(`${offlineLabel}: ${p}`));
+  else ok(`${offlineLabel} (shell, "Connection required", viewed title readable with its date, no request, network back)`);
+
+  const updateLabel = 'update scenario';
+  const updateProblems = await checkUpdate({ browser, root: cfg.root, shotsDir });
+  if (updateProblems.length) updateProblems.forEach((p) => fail(`${updateLabel}: ${p}`));
+  else ok(`${updateLabel} (banner, nothing before "Reload", new version active after a single reload, both themes)`);
 } finally {
   await browser.close();
   server.close();

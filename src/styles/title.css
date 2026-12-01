@@ -8,7 +8,7 @@
   padding: var(--space-4) 0;
 }
 .title-head > .poster { flex: none; }
-.title-head__info { flex: 1 1 var(--title-basis); min-width: 0; display: grid; gap: var(--space-1); }
+.title-head__info { flex: 1 1 var(--title-basis); min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
 .title-head::before { /* hero fade: the streaming-app backdrop evoked with the poster tones only */
   content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--space-4));
   background:
@@ -20,12 +20,18 @@
   letter-spacing: var(--tracking-tight); color: var(--color-text-strong); overflow-wrap: anywhere; }
 .title-head__meta { color: var(--color-text-muted); font-size: var(--text-sm); }
 .title-head__meta span + span::before { content: "\00B7"; margin: 0 var(--space-2); }
-/* Service picker: visible label beside a native select, one 44px row. */
-.service-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
+/* Service picker: visible label beside a native select, one 44px row; a long service name never widens the column. */
+.service-pick { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
 .service-pick label { font-size: var(--text-sm); color: var(--color-text-muted); }
-.select-wrap { position: relative; display: inline-block; max-width: 100%; }
-.select { max-width: 100%; }
+.select-wrap { position: relative; display: inline-block; max-width: 100%; min-width: 0; }
+.select { max-width: 100%; text-overflow: ellipsis; }
+/* The select takes what the label leaves on the row; both wrap only when less than the basis remains (zoom). */
+.service-pick .select-wrap { flex: 1 1 var(--picker-basis); max-width: max-content; }
+.service-pick .select { width: 100%; }
 .select-wrap--block { display: block; }
+/* Optional service logo: its box is reserved before the image arrives; the artwork is shown as supplied. */
+.service-logo { flex: none; width: var(--logo-size); height: var(--logo-size); object-fit: contain; }
+.service-name { display: flex; align-items: center; gap: var(--space-2); }
 .select-wrap--block .select { width: 100%; }
 .select-wrap > .icon { position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--color-text-muted); }
 .select {
@@ -68,17 +74,22 @@
 .countries { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
 .country { background: var(--color-surface); border-radius: var(--radius-md); }
 .country__toggle {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3);
   width: 100%; min-height: var(--tap-size-lg); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; cursor: pointer;
 }
 .country__toggle:hover { background: var(--color-surface-hover); }
-.country__toggle > .icon { color: var(--color-text-muted); }
+.country__toggle > .country__name { flex: 1 1 var(--country-basis); min-width: 0; }
+.country__toggle > .badge { flex: none; max-width: 100%; }
+.country__toggle > .icon { flex: none; margin-left: auto; color: var(--color-text-muted); }
 .country__toggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
 .country__name { font-weight: var(--weight-medium); color: var(--color-text-strong); overflow-wrap: anywhere; }
 .country__name small { display: block; font-weight: var(--weight-regular); font-size: var(--text-sm); color: var(--color-text-muted); }
-.country--static { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+/* Wrapping row: in a narrow column the badge drops under the name instead of squeezing it letter by letter. */
+.country--static { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3);
   min-height: var(--tap-size-lg); padding: var(--space-2) var(--space-4); }
+.country--static > .country__name { flex: 1 1 var(--country-basis); min-width: 0; }
+.country--static > .badge { flex: none; max-width: 100%; }
 /* Source badge: shown only for exceptions (single source, disagreement). */
 .badge {
   display: inline-flex; align-items: center; gap: var(--space-1);
@@ -91,6 +102,12 @@
   font-size: var(--text-sm); animation: fade var(--duration-fast) var(--ease-out) both;
 }
 @keyframes fade { from { opacity: 0; } }
+.langs[hidden] { display: none; }
+.langs__offers { display: grid; gap: var(--space-1); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.langs__offers strong { color: var(--color-text-strong); }
+.langs__note { color: var(--color-text-muted); overflow-wrap: anywhere; }
+.langs__none { color: var(--color-text-muted); }
+.langs li { min-width: 0; overflow-wrap: anywhere; }
 .langs__list { display: grid; gap: var(--space-3); }
 .langs dt { font-weight: var(--weight-bold); color: var(--color-text-strong); }
 .langs dd { color: var(--color-text-muted); }
@@ -129,3 +146,16 @@
   .result-aside .poster.poster--card { width: var(--poster-hero); font-size: var(--text-2xl); }
   .result-aside .title-head__name { font-size: var(--text-2xl); }
 }
+.badge--confirmed { color: var(--color-positive); }
+.covered { margin-top: var(--space-2); }
+
+/* A title page carries its own h1: the site-name heading of the search view steps aside. */
+#search-view:has(.title-head) > h1.visually-hidden { display: none; }
+
+/* ---------- Diagnostics panel of Settings ---------- */
+.diagnostics h2 { flex: 1 1 auto; }
+.diagnostics__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3) var(--space-4) 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.diagnostics__facts dt { font-weight: var(--weight-bold); color: var(--color-text-strong); }
+.diagnostics__facts dd { margin-bottom: var(--space-2); color: var(--color-text-muted); }
+.diagnostics__errors { display: grid; gap: var(--space-3); }
+.diagnostics__errors code { display: block; color: var(--color-text-muted); }

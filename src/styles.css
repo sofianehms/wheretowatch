@@ -101,6 +101,7 @@ h1 { font-size: var(--text-xl); }
 .icon-btn:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .link { color: var(--color-text); font-weight: var(--weight-medium); text-decoration: underline;
   display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--tap-size); }
+button.link { background: none; border: 0; padding: 0; border-radius: 0; cursor: pointer; } /* a button drawn as a link */
 .link--quiet { color: var(--color-text-muted); }
 p .link, li .link--inline { display: inline; min-height: 0; } /* links inside a sentence (WCAG 2.5.8 inline exception) */
 .btn-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
@@ -131,7 +132,7 @@ p .link, li .link--inline { display: inline; min-height: 0; } /* links inside a 
 .skeleton-stack { display: grid; gap: var(--space-1); }
 .skeleton-stack > .skeleton--short { margin-bottom: var(--space-2); }
 @keyframes pulse { to { opacity: var(--pulse-opacity); } }
-@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .skeleton, .langs { animation: none; } }
 
 /* ---------- Dialog ---------- */
 .scrim { position: fixed; inset: 0; z-index: var(--z-dialog); display: flex; flex-direction: column; align-items: center; overflow-y: auto; overscroll-behavior: contain; background: var(--color-scrim);
@@ -161,7 +162,7 @@ p .link, li .link--inline { display: inline; min-height: 0; } /* links inside a 
 .key-state--ok { color: var(--color-positive); }
 .key-state--bad { color: var(--color-danger); }
 .key-state--busy, .key-state--edit { color: var(--color-text-muted); }
-.segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-1); padding: var(--space-1);
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--space-1); padding: var(--space-1);
   margin: 0; border: 0; background: var(--color-surface); border-radius: var(--radius-sm); }
 .segmented label { position: relative; display: grid; place-items: center; min-height: var(--tap-size); border-radius: var(--radius-sm);
   font-weight: var(--weight-medium); cursor: pointer; color: var(--color-text-muted); }
