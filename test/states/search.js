@@ -1,3 +1,4 @@
+import { t } from '../../src/i18n/strings.js';
 import { HttpError } from '../../src/api/http.js';
 import { render } from '../../src/render/search.js';
 import { checkNoOverflow, isUnderTapSize } from './kit.js';
@@ -129,12 +130,12 @@ let authSample = null;
 const scenarios = [
   scenario('Search · empty (prompt)', { status: 'idle' }, {}, (container) => {
     const problems = checkCombobox(container, { expanded: false });
-    if (!textOf(container, '.search-hint').includes('Type to search')) problems.push('the prompt is missing');
+    if (!textOf(container, '.search-hint').includes(t('search.hint'))) problems.push('the prompt is missing');
     return problems;
   }),
   scenario('Search · loading', { status: 'loading', query: 'harb' }, {}, (container) => {
     const problems = checkCombobox(container, { expanded: false });
-    if (live(container) !== 'Searching…') problems.push('the loading state is not announced');
+    if (live(container) !== t('search.loading')) problems.push('the loading state is not announced');
     if (container.querySelectorAll('.skeleton').length === 0) problems.push('no placeholders while loading');
     for (const bar of container.querySelectorAll('.skeleton')) {
       if (getComputedStyle(bar).animationName !== 'none') problems.push('a search placeholder is animated');
@@ -146,9 +147,9 @@ const scenarios = [
       const problems = checkCombobox(container, { expanded: true });
       const options = container.querySelectorAll('[role="option"]');
       if (options.length !== 8) problems.push(`${options.length} options instead of 8`);
-      if (live(container) !== '8 results available.') problems.push(`the count announced is "${live(container)}"`);
+      if (live(container) !== t('search.count.other', { n: 8 })) problems.push(`the count announced is "${live(container)}"`);
       if (!container.querySelector('.option .poster:not(:has(img))')?.textContent) problems.push('the suggestion without a poster shows no initials');
-      if (!textOf(container, '.option__meta').includes('2023 · Movie')) problems.push('the year and type are missing');
+      if (!textOf(container, '.option__meta').includes(t('search.meta.year', { year: 2023, type: t('search.type.movie') }))) problems.push('the year and type are missing');
       if (getComputedStyle(container.querySelector('.option__title mark')).textDecorationLine !== 'underline') problems.push('the matched part is not underlined');
       for (const option of options) {
         if (isUnderTapSize(option.getBoundingClientRect().height)) problems.push('an option is under 44 px tall');
@@ -164,18 +165,18 @@ const scenarios = [
   },
   scenario('Search · no results', { status: 'empty', query: 'xqzt', titles: [] }, {}, (container) => {
     const problems = checkCombobox(container, { expanded: false });
-    if (!container.textContent.includes('No movie or series matches “xqzt”.')) problems.push('the no-result message is missing');
-    if (live(container) !== 'No results.') problems.push('the empty state is not announced');
+    if (!container.textContent.includes(t('search.none.title', { q: 'xqzt' }))) problems.push('the no-result message is missing');
+    if (live(container) !== t('search.none.status')) problems.push('the empty state is not announced');
     if (container.querySelector('.listbox__note')?.getBoundingClientRect().height === 0) problems.push('the no-result panel is not visible');
     return problems;
   }),
   scenario('Search · error (retry)', { status: 'error', query: 'harb', error: new HttpError('timeout') }, {}, (container) => {
     const problems = [];
     const button = container.querySelector('.listbox button');
-    if (button?.textContent !== 'Retry') problems.push('the Retry action is missing');
+    if (button?.textContent !== t('search.retry')) problems.push('the Retry action is missing');
     button?.click();
     if (!container.log.some(([name, value]) => name === 'retry' && value === 'harb')) problems.push('Retry does not call back');
-    if (live(container) !== 'Search failed. TMDB did not answer in time. Try again.') problems.push(`the polite region does not announce the error: “${live(container)}”`);
+    if (live(container) !== [t('search.error.title'), t('search.error.timeout')].join(' ')) problems.push(`the polite region does not announce the error: “${live(container)}”`);
     if (button && isUnderTapSize(button.getBoundingClientRect().height)) problems.push('the Retry action is not visible or is under 44 px');
     if (container.querySelector('[role="status"]')?.getAttribute('aria-live') !== 'polite') problems.push('the status region is not polite');
     return problems;
@@ -183,9 +184,9 @@ const scenarios = [
   scenario('Search · error, key refused', { status: 'error', query: 'harb', error: new HttpError('auth') }, {}, (container) => {
     authSample = container;
     const button = container.querySelector('.listbox button');
-    if (button?.textContent !== 'Check your key') return ['the Check your key action is missing'];
+    if (button?.textContent !== t('search.checkKey')) return ['the Check your key action is missing'];
     const problems = [];
-    if (live(container) !== 'Search failed. TMDB refused your key.') problems.push(`the polite region does not announce the refusal: “${live(container)}”`);
+    if (live(container) !== [t('search.error.title'), t('search.error.auth')].join(' ')) problems.push(`the polite region does not announce the refusal: “${live(container)}”`);
     if (isUnderTapSize(button.getBoundingClientRect().height)) problems.push('the Check your key action is not visible or is under 44 px');
     button.focus();
     if (document.activeElement !== button) problems.push('the Check your key action cannot take keyboard focus');
@@ -196,9 +197,9 @@ const scenarios = [
   scenario('Search · offline', { status: 'idle', online: false }, {}, (container) => {
     const problems = [];
     if (!container.querySelector('input').disabled) problems.push('the field is not disabled offline');
-    if (container.querySelector('input').placeholder !== 'Connection required') problems.push('the field does not give the reason');
-    if (!container.textContent.includes('Connection required')) problems.push('the offline message is missing');
-    if (live(container) !== 'Connection required') problems.push('the offline state is not announced');
+    if (container.querySelector('input').placeholder !== t('search.offline.title')) problems.push('the field does not give the reason');
+    if (!container.textContent.includes(t('search.offline.title'))) problems.push('the offline message is missing');
+    if (live(container) !== t('search.offline.title')) problems.push('the offline state is not announced');
     return problems;
   }),
   {
@@ -327,7 +328,7 @@ export function check() {
   field.focus();
   render(flow, { status: 'idle', online: false }, handlers());
   field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
-  if (field.value !== '' || field.placeholder !== 'Connection required') problems.push('the offline reason is not shown in the field');
+  if (field.value !== '' || field.placeholder !== t('search.offline.title')) problems.push('the offline reason is not shown in the field');
   flow.remove();
   if (container.querySelectorAll('[role="option"]').length !== 8) problems.push('the timing sample did not render 8 suggestions');
   if (elapsed > 100) problems.push(`rendering 8 suggestions took ${Math.round(elapsed)} ms (over 100 ms)`);

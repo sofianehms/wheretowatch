@@ -51,10 +51,10 @@ export function chooseLocale(preference, languages = []) {
 }
 
 /** Switch the locale, declare it on the page and rewrite its static strings. */
-export function applyLocale(requestedLocale, doc = document) {
+export function applyLocale(requestedLocale, doc = document, translate = t) {
   setLocale(requestedLocale);
   doc.documentElement?.setAttribute('lang', locale);
-  applyStaticStrings(doc);
+  applyStaticStrings(doc, translate);
 }
 
 const own = (object, name) => (object && Object.hasOwn(object, name) ? object[name] : undefined);
@@ -130,10 +130,10 @@ export function languageName(code) {
   return displayName(code, 'language');
 }
 
-export function applyStaticStrings(root) {
+export function applyStaticStrings(root, translate = t) {
   const selector = '[data-i18n]';
   const apply = (element) => {
-    const value = t(element.dataset.i18n);
+    const value = translate(element.dataset.i18n);
     const attribute = element.dataset.i18nAttr;
     if (attribute) {
       element.setAttribute(attribute, value);

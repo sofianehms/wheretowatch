@@ -1,3 +1,4 @@
+import enDiagnostics from '../../src/i18n/en/diagnostics.js';
 import { createCache } from '../../src/api/cache.js';
 import { clearErrors, recordError } from '../../src/api/diagnostics.js';
 import { checkTmdbKey } from '../../src/api/keycheck.js';
@@ -5,7 +6,7 @@ import { createQuota } from '../../src/api/quota.js';
 import { startApp } from '../../src/app.js';
 import { renderClearDialog, renderSettings } from '../../src/render/settings.js';
 import { renderWelcome } from '../../src/render/welcome.js';
-import { getLocale, setLocale } from '../../src/i18n/strings.js';
+import { compareText, countryName, formatNumber, formatResetDate, getLocale, languageName, localized, setLocale, t } from '../../src/i18n/strings.js';
 import { createSettings } from '../../src/settings/keys.js';
 import { createStore } from '../../src/state.js';
 import { checkNoOverflow, el } from './kit.js';
@@ -107,26 +108,26 @@ function testScenario(name, outcome, expected) {
       mount(container, { check });
       const input = fieldOf(container, 'tmdb');
       type(input, sampleKey);
-      buttonNamed(container, 'Test').click();
+      buttonNamed(container, t('settings.key.test')).click();
       await settle();
     },
     check(container) {
       const input = fieldOf(container, 'tmdb');
       const state = statusOf(input);
       const problems = checkFields(container);
-      if (!state.textContent.includes(expected.text)) problems.push(`the status says "${state.textContent}"`);
+      if (!state.textContent.includes(t(`settings.status.${expected.key}`, { provider: 'TMDB' }))) problems.push(`the status says "${state.textContent}"`);
       if (!state.classList.contains(`key-state--${expected.tone}`)) problems.push(`the status is not ${expected.tone}`);
       if (!state.querySelector('svg')) problems.push('the status has no icon');
       if (state.getAttribute('role') !== 'status') problems.push('the status is not announced');
       const busy = outcome === 'pending';
-      if (buttonNamed(container, 'Test').getAttribute('aria-disabled') !== String(busy)) problems.push('the Test button state is wrong');
+      if (buttonNamed(container, t('settings.key.test')).getAttribute('aria-disabled') !== String(busy)) problems.push('the Test button state is wrong');
       return problems;
     },
   };
 }
 
 // A scenario that picks a theme in the real Settings screen and checks the page and the stored choice.
-function themeScenario(name, label, value, { stored } = {}) {
+function themeScenario(name, value, { stored } = {}) {
   return {
     name,
     render(container) {
@@ -141,7 +142,7 @@ function themeScenario(name, label, value, { stored } = {}) {
       // Keyboard operability: native radios, reachable by Tab and arrow keys, never removed from the tab order.
       if (radios.some((radio) => radio.disabled || radio.tabIndex < 0 || radio.hidden || radio.closest('[hidden], [inert]'))) problems.push('a theme choice cannot be reached with the keyboard');
       const choice = radios.find((radio) => radio.value === value);
-      if (!choice.labels?.[0]?.textContent.includes(label)) problems.push(`the ${value} choice is not labelled ${label}`);
+      if (!choice.labels?.[0]?.textContent.includes(t(`settings.theme.${value}`))) problems.push(`the ${value} choice is not labelled ${value}`);
       if (!container.querySelector('fieldset legend')) problems.push('the group has no legend');
       const checked = radios.filter((radio) => radio.checked).map((radio) => radio.value);
       if (stored ? checked[0] !== stored : checked[0] !== 'dark') problems.push(`the checked choice is ${checked}`);
@@ -186,8 +187,8 @@ const failedSaveScenario = {
     const failing = mount(container, { storage });
     failing.root.querySelector('input[value="light"]').dispatchEvent(new Event('change', { bubbles: true }));
     storage.setItem = working;
-    buttonNamed(failing.root, 'Clear my data').click();
-    buttonNamed(failing.root, 'Clear data').click();
+    buttonNamed(failing.root, t('settings.data.clear')).click();
+    buttonNamed(failing.root, t('settings.clear.confirm')).click();
     failing.root.remove();
     const afterClear = mount(container, { storage });
     const left = [...afterClear.root.querySelectorAll('fieldset.segmented input[name^="theme"]')].filter((radio) => radio.checked).map((radio) => radio.value);
@@ -224,7 +225,7 @@ const countryScenario = {
     if (!select.labels?.length) problems.push('the country selector has no label');
     if (!select.getAttribute('aria-describedby')) problems.push('the country selector has no help text');
     const names = [...select.options].map((option) => option.textContent);
-    if (names.join() !== ['France', 'Germany', 'Japan', 'United Kingdom', 'United States'].join()) problems.push(`the options are ${names}`);
+    if (names.join() !== ['fr', 'de', 'jp', 'gb', 'us'].map((code) => countryName(code.toUpperCase())).sort(compareText).join()) problems.push(`the options are ${names}`);
     if (select.value !== 'gb') problems.push(`the prefilled country is ${select.value}`);
     select.value = 'jp';
     select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -260,7 +261,7 @@ const countryRefreshScenario = {
   },
 };
 
-function usageScenario(name, used, expected, meterClass) {
+function usageScenario(name, used, status, meterClass) {
   return {
     name: `Settings · quota ${name}`,
     render(container) {
@@ -274,8 +275,9 @@ function usageScenario(name, used, expected, meterClass) {
       const meter = container.querySelector('.meter');
       if (!meter) return ['the quota counter is missing'];
       const problems = checkNoOverflow(container);
-      const line = meter.querySelector('p').textContent;
-      if (!expected.test(line)) problems.push(`unexpected quota line: ${line}`);
+      const line = meter.querySelector('p').textContent.trim();
+      const params = { used: formatNumber(used), limit: formatNumber(1000), date: formatResetDate(Date.UTC(2026, 11, 1)) };
+      if (line !== `${t('settings.usage.count', params)} ${t(`settings.usage.${status}`, params)}`) problems.push(`unexpected quota line: ${line}`);
       if (meter.className !== meterClass) problems.push(`the meter classes are "${meter.className}"`);
       if (Boolean(meter.querySelector('p .icon')) !== (meterClass !== 'meter')) problems.push('the state icon is wrong');
       if (meter.querySelector('.meter__bar').getAttribute('aria-hidden') !== 'true') problems.push('the bar is not decorative');
@@ -289,9 +291,9 @@ function usageScenario(name, used, expected, meterClass) {
 }
 
 const usageScenarios = [
-  usageScenario('normal', 312, /^312 of 1,000 calls used · resets on 1 Dec 2026$/, 'meter'),
-  usageScenario('warning', 812, /812 of 1,000 getting close: languages stop at 1,000 · resets on 1 Dec 2026$/, 'meter meter--caution'),
-  usageScenario('blocked', 1000, /1,000 of 1,000 limit reached: languages paused until 1 Dec 2026$/, 'meter meter--danger'),
+  usageScenario('normal', 312, 'normal', 'meter'),
+  usageScenario('warning', 812, 'warning', 'meter meter--caution'),
+  usageScenario('blocked', 1000, 'blocked', 'meter meter--danger'),
 ];
 
 // The diagnostics panel is loaded on demand: wait for it, open it and let the toggle event run.
@@ -322,20 +324,28 @@ function diagnosticsScenario(name, prepare, expected) {
     check(container) {
       const problems = checkNoOverflow(container);
       const text = container.panel.textContent;
-      for (const part of expected) if (!text.includes(part)) problems.push(`the panel does not show "${part}"`);
+      for (const part of expected()) if (!text.includes(part)) problems.push(`the panel does not show "${part}"`);
       if (/dummy-key|api_key|\?/.test(text)) problems.push('the panel shows a key or an address parameter');
       return problems;
     },
   };
 }
 
+const diagnostic = localized('diagnostics', enDiagnostics);
 const diagnosticsScenarios = [
-  diagnosticsScenario('empty', () => {}, ['0 of 1,000 used · resets on 1 Dec 2026', 'Entries: 0 · 0 KB', 'No errors since the app was opened.']),
+  diagnosticsScenario('empty', () => {}, () => [
+    diagnostic('quota.value', { used: 0, limit: formatNumber(1000), date: formatResetDate(Date.UTC(2026, 11, 1)) }),
+    diagnostic('cache.value', { entries: 0, size: 0 }), diagnostic('errors.empty'),
+  ]),
   diagnosticsScenario('with errors', async ({ cache }) => {
     cache.set('title', { name: 'sample' }, { kind: 'metadata', source: 'tmdb' });
     await checkTmdbKey('dummy-key', { fetchImpl: async () => new Response('{}', { status: 401 }) });
     recordError({ type: 'server', url: 'https://api.movieofthenight.com/v4/shows/tt0000000/with-a-rather-long-path-segment?api_key=dummy-key' });
-  }, ['Entries: 1', 'Access denied', 'api.themoviedb.org/3/configuration', 'Service error', 'api.movieofthenight.com/v4/shows/tt0000000']),
+  }, () => [
+    diagnostic('cache.value', { entries: 1, size: formatNumber(0.1) }).split(' · ')[0],
+    diagnostic('type.auth'), 'api.themoviedb.org/3/configuration',
+    diagnostic('type.server'), 'api.movieofthenight.com/v4/shows/tt0000000',
+  ]),
 ];
 
 // The real shell: a language chosen in Settings redraws it in place, keeping the typed key and the search.
@@ -344,6 +354,8 @@ const languageScenario = {
   async render(container) {
     const problems = [];
     const page = document.documentElement;
+    const locale = getLocale();
+    setLocale('en');
     const theme = page.getAttribute('data-theme');
     const queries = [];
     const unsaved = [];
@@ -394,8 +406,9 @@ const languageScenario = {
       await wait();
       if (page.lang !== 'en') problems.push('erasing the data does not return to the browser language');
     } finally {
-      setLocale('en');
-      page.lang = 'en';
+      setLocale(locale);
+      page.lang = locale;
+      root.lang = 'en';
       // The erasure applied the default theme to the whole gallery.
       if (theme === null) page.removeAttribute('data-theme');
       else page.setAttribute('data-theme', theme);
@@ -441,6 +454,7 @@ function titleLanguageScenario(name, { saved = true, offline = false, loading = 
         root.querySelector(`input[name^="language"][value="${language}"]`).click();
         root.querySelector('#header button').click();
       };
+      const locale = getLocale();
       setLocale('fr');
       try {
         type(root.querySelector('#search input'), 'parrain');
@@ -468,8 +482,9 @@ function titleLanguageScenario(name, { saved = true, offline = false, loading = 
         await wait();
         if (asked.length !== 1) problems.push(`an unchanged language asked again: ${asked}`);
       } finally {
-        setLocale('en');
-        document.documentElement.lang = 'en';
+        setLocale(locale);
+        document.documentElement.lang = locale;
+        root.lang = 'en';
         root.querySelector('#title').replaceChildren();
         root.querySelector('#offline')?.replaceChildren();
       }
@@ -492,7 +507,7 @@ const languageBusyScenario = {
   render(container) {
     mount(container, { check: () => new Promise(() => {}) });
     type(fieldOf(container, 'tmdb'), sampleKey);
-    buttonNamed(container, 'Test').click();
+    buttonNamed(container, t('settings.key.test')).click();
   },
   check(container) {
     const group = container.querySelector('input[name^="language"]')?.closest('fieldset');
@@ -510,9 +525,9 @@ const scenarios = [
   countryScenario,
   countryRefreshScenario,
   failedSaveScenario,
-  themeScenario('Settings · dark theme chosen', 'Dark', 'dark', { stored: 'light' }),
-  themeScenario('Settings · light theme chosen', 'Light', 'light'),
-  themeScenario('Settings · auto theme chosen', 'Auto', 'auto'),
+  themeScenario('Settings · dark theme chosen', 'dark', { stored: 'light' }),
+  themeScenario('Settings · light theme chosen', 'light'),
+  themeScenario('Settings · auto theme chosen', 'auto'),
   {
     name: 'Settings · empty',
     render(container) {
@@ -523,12 +538,12 @@ const scenarios = [
       const tmdb = fieldOf(container, 'tmdb');
       if (tmdb.value !== '' || tmdb.type !== 'password') problems.push('the TMDB field is not empty and masked');
       if (!statusOf(tmdb).hidden) problems.push('an empty field shows a status');
-      if (buttonNamed(container, 'Test').getAttribute('aria-disabled') !== 'true') problems.push('Test is enabled without a key');
+      if (buttonNamed(container, t('settings.key.test')).getAttribute('aria-disabled') !== 'true') problems.push('Test is enabled without a key');
       const links = [...container.querySelectorAll('a[href^="https://"]')];
       if (links.length !== 2 || links.some((link) => link.rel !== 'noopener noreferrer')) problems.push('the key creation links are missing or unsafe');
-      if (!container.textContent.includes('1 of your 1,000 free monthly calls')) problems.push('the quota cost of the optional test is not mentioned');
-      if (!container.textContent.includes('after 7 days without use')) problems.push('the Safari retention message is missing');
-      if (!container.textContent.includes('provider’s terms')) problems.push('the reminder of the provider terms is missing');
+      if (!container.textContent.includes(t('settings.sa.help', { limit: formatNumber(1000) }))) problems.push('the quota cost of the optional test is not mentioned');
+      if (!container.textContent.includes(t('settings.data.retention', { webApp: t('settings.data.webApp') }))) problems.push('the Safari retention message is missing');
+      if (!container.textContent.includes(t('settings.keys.terms'))) problems.push('the reminder of the provider terms is missing');
       return problems;
     },
   },
@@ -543,9 +558,9 @@ const scenarios = [
         const input = fieldOf(container, provider);
         const toggle = input.nextElementSibling;
         if (input.type !== 'password') problems.push(`the saved ${provider} key is not masked`);
-        if (statusOf(input).textContent !== 'Saved on this device.') problems.push(`the saved ${provider} key shows no saved status`);
+        if (statusOf(input).textContent !== t('settings.status.saved')) problems.push(`the saved ${provider} key shows no saved status`);
         toggle.click();
-        if (input.type !== 'text' || toggle.getAttribute('aria-pressed') !== 'true' || toggle.textContent !== 'Hide') problems.push(`Show does not reveal the ${provider} key`);
+        if (input.type !== 'text' || toggle.getAttribute('aria-pressed') !== 'true' || toggle.textContent !== t('settings.key.hide')) problems.push(`Show does not reveal the ${provider} key`);
         toggle.click();
         if (input.type !== 'password' || toggle.getAttribute('aria-pressed') !== 'false') problems.push(`Hide does not mask the ${provider} key again`);
       }
@@ -557,7 +572,7 @@ const scenarios = [
     async render(container) {
       const first = mount(container, { check: async () => 'network' });
       type(fieldOf(first.root, 'tmdb'), sampleKey);
-      buttonNamed(first.root, 'Save').click();
+      buttonNamed(first.root, t('settings.key.save')).click();
       await settle();
       container.markerWritten = first.storage.getItem('wtw.unverified.tmdb') !== null;
       // Reopen Settings on the very same storage, as after a reload.
@@ -568,7 +583,7 @@ const scenarios = [
       const problems = checkFields(container);
       if (!container.markerWritten) problems.push('the first save did not write the unchecked marker');
       const state = statusOf(fieldOf(container, 'tmdb'));
-      if (!state.textContent.includes('not checked yet. Press Test')) problems.push('the unchecked outcome is lost after reopening');
+      if (!state.textContent.includes(t('settings.status.unverified'))) problems.push('the unchecked outcome is lost after reopening');
       if (state.classList.contains('key-state--ok')) problems.push('an unchecked key shows a success look');
       return problems;
     },
@@ -578,12 +593,12 @@ const scenarios = [
     async render(container) {
       const { storage } = mount(container, { stored: { 'wtw.key.tmdb': sampleKey, 'wtw.unverified.tmdb': '1' } });
       container.storage = storage;
-      buttonNamed(container, 'Test').click();
+      buttonNamed(container, t('settings.key.test')).click();
       await settle();
     },
     check(container) {
       const problems = checkFields(container);
-      if (statusOf(fieldOf(container, 'tmdb')).textContent !== 'Saved on this device.') problems.push('a verified key is not reported as saved');
+      if (statusOf(fieldOf(container, 'tmdb')).textContent !== t('settings.status.saved')) problems.push('a verified key is not reported as saved');
       if (container.storage.getItem('wtw.unverified.tmdb') !== null) problems.push('the unchecked mark stays after a successful test');
       return problems;
     },
@@ -593,33 +608,33 @@ const scenarios = [
     async render(container) {
       mount(container, { durable: false });
       type(fieldOf(container, 'tmdb'), sampleKey);
-      buttonNamed(container, 'Save').click();
+      buttonNamed(container, t('settings.key.save')).click();
       await settle();
     },
     check(container) {
       const problems = checkFields(container);
-      if (!container.textContent.includes('Your browser blocks storage')) problems.push('the storage warning is missing');
-      if (statusOf(fieldOf(container, 'tmdb')).textContent !== 'Kept for this visit only.') problems.push('a temporary key is reported as saved on the device');
+      if (!container.textContent.includes(t('settings.keys.session'))) problems.push('the storage warning is missing');
+      if (statusOf(fieldOf(container, 'tmdb')).textContent !== t('settings.status.saved.session')) problems.push('a temporary key is reported as saved on the device');
       return problems;
     },
   },
-  testScenario('Settings · test in progress', 'pending', { text: 'Testing…', tone: 'busy' }),
-  testScenario('Settings · valid key', 'valid', { text: 'Key works. Save it to use it.', tone: 'ok' }),
-  testScenario('Settings · invalid key', 'invalid', { text: 'TMDB rejected this key.', tone: 'bad' }),
-  testScenario('Settings · network error', 'network', { text: 'Couldn’t reach TMDB.', tone: 'bad' }),
+  testScenario('Settings · test in progress', 'pending', { key: 'testing', tone: 'busy' }),
+  testScenario('Settings · valid key', 'valid', { key: 'valid', tone: 'ok' }),
+  testScenario('Settings · invalid key', 'invalid', { key: 'invalid.tmdb', tone: 'bad' }),
+  testScenario('Settings · network error', 'network', { key: 'network', tone: 'bad' }),
   {
     name: 'Settings · save a valid key',
     async render(container) {
       container.storage = mount(container).storage;
       type(fieldOf(container, 'tmdb'), `  ${sampleKey}  `);
-      buttonNamed(container, 'Save').click();
+      buttonNamed(container, t('settings.key.save')).click();
       await settle();
     },
     check(container) {
       const problems = checkFields(container);
       const input = fieldOf(container, 'tmdb');
-      if (statusOf(input).textContent !== 'Saved on this device.') problems.push('the key is not reported as saved');
-      if (buttonNamed(container, 'Save').getAttribute('aria-disabled') !== 'true') problems.push('Save stays enabled once the key is saved');
+      if (statusOf(input).textContent !== t('settings.status.saved')) problems.push('the key is not reported as saved');
+      if (buttonNamed(container, t('settings.key.save')).getAttribute('aria-disabled') !== 'true') problems.push('Save stays enabled once the key is saved');
       if (container.storage.getItem('wtw.key.tmdb') !== sampleKey) problems.push('the key is not written to storage');
       return problems;
     },
@@ -630,13 +645,13 @@ const scenarios = [
       const { storage } = mount(container, { check: async () => 'invalid' });
       container.storage = storage;
       type(fieldOf(container, 'tmdb'), sampleKey);
-      buttonNamed(container, 'Save').click();
+      buttonNamed(container, t('settings.key.save')).click();
       await settle();
     },
     check(container) {
       const problems = checkFields(container);
       if (container.storage.getItem('wtw.key.tmdb') !== null) problems.push('a rejected key was saved');
-      if (!statusOf(fieldOf(container, 'tmdb')).textContent.startsWith('TMDB rejected this key.')) problems.push('the rejection is not reported');
+      if (!statusOf(fieldOf(container, 'tmdb')).textContent.startsWith(t('settings.status.invalid.tmdb'))) problems.push('the rejection is not reported');
       if (container.checks.length !== 1 || container.checks[0][0] !== 'tmdb') problems.push('the key was not checked once');
       return problems;
     },
@@ -647,13 +662,13 @@ const scenarios = [
       const { storage } = mount(container, { check: async (provider) => (provider === 'sa' ? 'invalid' : 'valid') });
       container.storage = storage;
       type(fieldOf(container, 'sa'), 'sa-sample');
-      buttonNamed(container.querySelectorAll('.field')[1], 'Save').click();
+      buttonNamed(container.querySelectorAll('.field')[1], t('settings.key.save')).click();
       await settle();
     },
     check(container) {
       const problems = checkFields(container);
       if (container.storage.getItem('wtw.key.sa') !== null) problems.push('a rejected optional key was saved');
-      if (!statusOf(fieldOf(container, 'sa')).textContent.startsWith('Movie of the Night rejected this key.')) problems.push('the rejection is not reported');
+      if (!statusOf(fieldOf(container, 'sa')).textContent.startsWith(t('settings.status.invalid.sa'))) problems.push('the rejection is not reported');
       if (container.checks.length !== 1 || container.checks[0][0] !== 'sa') problems.push('the optional key was not checked once');
       return problems;
     },
@@ -665,9 +680,9 @@ const scenarios = [
       container.storage = storage;
       type(fieldOf(container, 'sa'), 'sa-sample');
       const field = container.querySelectorAll('.field')[1];
-      buttonNamed(field, 'Test').click();
+      buttonNamed(field, t('settings.key.test')).click();
       await settle();
-      buttonNamed(field, 'Save').click();
+      buttonNamed(field, t('settings.key.save')).click();
       await settle();
     },
     check(container) {
@@ -684,9 +699,9 @@ const scenarios = [
       const { storage } = mount(container, { check: async () => outcomes.shift() ?? 'valid' });
       container.storage = storage;
       type(fieldOf(container, 'tmdb'), sampleKey);
-      buttonNamed(container, 'Test').click();
+      buttonNamed(container, t('settings.key.test')).click();
       await settle();
-      buttonNamed(container, 'Save').click();
+      buttonNamed(container, t('settings.key.save')).click();
       await settle();
     },
     check(container) {
@@ -741,8 +756,8 @@ const scenarios = [
       type(input, 'dune');
       const problems = [];
       container.querySelector('#header .icon-btn').click();
-      buttonNamed(container, 'Clear my data').click();
-      buttonNamed(container, 'Clear data').click();
+      buttonNamed(container, t('settings.data.clear')).click();
+      buttonNamed(container, t('settings.clear.confirm')).click();
       if (container.theme === null) document.documentElement.removeAttribute('data-theme');
       else document.documentElement.setAttribute('data-theme', container.theme);
       if (input.value !== '') problems.push('the previous query survives erasure');
@@ -756,8 +771,8 @@ const scenarios = [
       const app = mountApp(container, { stored: { 'wtw.key.tmdb': sampleKey }, productionRoot: true });
       container.app = app;
       app.root.querySelector('#header .icon-btn').click();
-      buttonNamed(app.root, 'Clear my data').click();
-      buttonNamed(app.root, 'Clear data').click();
+      buttonNamed(app.root, t('settings.data.clear')).click();
+      buttonNamed(app.root, t('settings.clear.confirm')).click();
     },
     check(container) {
       const { root, storage } = container.app;
@@ -775,8 +790,8 @@ const scenarios = [
       container.app = app;
       container.querySelector('#header .icon-btn').click();
       type(fieldOf(container, 'tmdb'), sampleKey);
-      buttonNamed(container, 'Save').click();
-      buttonNamed(container, 'Clear my data').click();
+      buttonNamed(container, t('settings.key.save')).click();
+      buttonNamed(container, t('settings.data.clear')).click();
       app.pending.tmdb('valid');
       await settle();
       // The shell made the heading a programmatic focus target; it is not an interactive control.
@@ -798,8 +813,8 @@ const scenarios = [
       type(fieldOf(container, 'tmdb'), sampleKey);
       type(fieldOf(container, 'sa'), 'sa-sample');
       const fields = container.querySelectorAll('.field');
-      buttonNamed(fields[0], 'Save').click();
-      buttonNamed(fields[1], 'Save').click();
+      buttonNamed(fields[0], t('settings.key.save')).click();
+      buttonNamed(fields[1], t('settings.key.save')).click();
       app.pending.tmdb('valid');
       await settle();
       container.afterTmdb = shown(container);
@@ -823,12 +838,12 @@ const scenarios = [
     },
     check(container) {
       const problems = checkNoOverflow(container);
-      buttonNamed(container, 'Cancel').click();
-      buttonNamed(container, 'Clear data').click();
+      buttonNamed(container, t('settings.clear.cancel')).click();
+      buttonNamed(container, t('settings.clear.confirm')).click();
       if (container.calls.join() !== 'cancel,confirm') problems.push('the buttons do not call their handlers');
       const dialog = container.querySelector('[role="alertdialog"]');
       if (dialog.getAttribute('aria-modal') !== 'true') problems.push('the dialog is not modal');
-      if (!dialog.textContent.includes('Clear all data on this device?')) problems.push('the dialog does not ask the question');
+      if (!dialog.textContent.includes(t('settings.clear.title'))) problems.push('the dialog does not ask the question');
       return problems;
     },
   },
@@ -842,24 +857,24 @@ const scenarios = [
     },
     check(container) {
       const problems = [];
-      const opener = buttonNamed(container, 'Clear my data');
+      const opener = buttonNamed(container, t('settings.data.clear'));
       opener.focus();
       opener.click();
       const dialog = container.querySelector('[role="alertdialog"]');
       if (!dialog) return ['the dialog does not open'];
-      if (document.activeElement?.textContent !== 'Cancel') problems.push('focus does not start on Cancel');
+      if (document.activeElement?.textContent !== t('settings.clear.cancel')) problems.push('focus does not start on Cancel');
       const press = (key, extra = {}) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra }));
       press('Tab');
-      if (document.activeElement?.textContent !== 'Clear data') problems.push('Tab leaves the dialog');
+      if (document.activeElement?.textContent !== t('settings.clear.confirm')) problems.push('Tab leaves the dialog');
       press('Tab');
-      if (document.activeElement?.textContent !== 'Cancel') problems.push('Tab does not wrap inside the dialog');
+      if (document.activeElement?.textContent !== t('settings.clear.cancel')) problems.push('Tab does not wrap inside the dialog');
       press('Escape');
       if (container.querySelector('[role="alertdialog"]')) problems.push('Escape does not close the dialog');
       if (document.activeElement !== opener) problems.push('focus does not return to the button');
       if (container.storage.getItem('wtw.key.tmdb') === null) problems.push('Cancel erased data');
 
       opener.click();
-      buttonNamed(container, 'Clear data').click();
+      buttonNamed(container, t('settings.clear.confirm')).click();
       const left = [];
       for (let index = 0; index < container.storage.length; index += 1) left.push(container.storage.key(index));
       if (left.some((name) => name.startsWith('wtw.'))) problems.push(`stored values remain: ${left.join(', ')}`);
@@ -875,7 +890,7 @@ const scenarios = [
       let release;
       const { root, storage, settings } = mount(container, { check: () => new Promise((resolve) => { release = resolve; }) });
       type(fieldOf(container, 'tmdb'), sampleKey);
-      buttonNamed(container, 'Save').click();
+      buttonNamed(container, t('settings.key.save')).click();
       root.dispose();
       settings.clearAll();
       release('valid');
@@ -893,7 +908,7 @@ const scenarios = [
     },
     check(container) {
       type(fieldOf(container, 'tmdb'), sampleKey);
-      const save = buttonNamed(container, 'Save');
+      const save = buttonNamed(container, t('settings.key.save'));
       save.focus();
       save.click();
       if (container.querySelector('.field').getAttribute('aria-busy') !== 'true') return ['no key check is in progress'];
@@ -910,11 +925,11 @@ const scenarios = [
       const problems = checkNoOverflow(container);
       if (container.querySelectorAll('.steps li').length !== 3) problems.push('the three steps are not listed');
       if (container.querySelectorAll('h1').length !== 1) problems.push('the welcome needs one heading');
-      if (!container.textContent.includes('Streaming Availability key')) problems.push('the optional key is not offered');
+      if (!container.textContent.includes(t('settings.welcome.optional'))) problems.push('the optional key is not offered');
       for (const link of container.querySelectorAll('.steps a')) {
         if (link.matches('.link--inline')) problems.push(`the link "${link.textContent}" opts out of the touch target`);
       }
-      buttonNamed(container, 'Add my TMDB key').click();
+      buttonNamed(container, t('settings.welcome.cta')).click();
       if (container.opened !== 1) problems.push('the button does not open the Settings');
       return problems;
     },
@@ -980,7 +995,7 @@ const scenarios = [
         const panel = container.querySelector('#title .langs');
         if (toggle.getAttribute('aria-expanded') !== 'true' || !panel || panel.closest('[hidden]') || !panel.getClientRects().length) {
           problems.push(`${label}: the language panel is not visible after opening the row`);
-        } else if (!/French/.test(panel.textContent)) problems.push(`${label}: the audio language is not shown`);
+        } else if (!panel.textContent.includes(languageName('fr'))) problems.push(`${label}: the audio language is not shown`);
       };
       openRow('first title');
       const input = container.querySelector('#search input');

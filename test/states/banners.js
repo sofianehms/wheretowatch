@@ -1,3 +1,4 @@
+import { formatDate, formatNumber, formatResetDate, t } from '../../src/i18n/strings.js';
 import { createCache } from '../../src/api/cache.js';
 import { createQuota } from '../../src/api/quota.js';
 import { startApp } from '../../src/app.js';
@@ -45,7 +46,7 @@ function mountApp(container, stored, { used = 0, snapshots, onUnsavedChange } = 
   container.innerHTML = '<div id="header"></div><div id="welcome" hidden></div><div id="settings" hidden></div>'
     + '<section id="search-view" hidden><div id="banners"></div><div id="search"></div><div id="title"></div></section>';
   const storage = memoryStorage(stored);
-  const quota = createQuota({ storage });
+  const quota = createQuota({ storage, now: () => Date.UTC(2026, 10, 23) });
   for (let call = 0; call < used; call += 1) quota.record();
   const settings = createSettings({ storage, navigatorLike: { language: 'en-GB' }, cache: createCache({ storage }), quota });
   const store = createStore();
@@ -81,7 +82,7 @@ function bannerScenario(name, input, expected) {
     },
     check(container) {
       const problems = checkRegion(container.region, 1);
-      if (!expected.test(container.region.textContent)) problems.push(`unexpected text: ${container.region.textContent}`);
+      if (!expected().every((message) => container.region.textContent.includes(message))) problems.push(`unexpected text: ${container.region.textContent}`);
       if (!container.region.querySelector('.banner__title')?.textContent) problems.push('the banner has no title');
       if (!container.region.querySelector('.banner > .icon')) problems.push('the banner has no icon');
       return problems;
@@ -94,10 +95,19 @@ async function until(test) {
 }
 
 const degradationScenarios = [
-  bannerScenario('quota warning at 80%', { quota: quotaState(812) }, /812 of 1,000 monthly calls used.*Resets on 1 Dec 2026/),
+  bannerScenario('quota warning at 80%', { quota: quotaState(812) }, () => [
+    t('banners.quotaWarning.title', { used: 812, limit: formatNumber(1000) }),
+    t('banners.quotaWarning.text', { date: formatResetDate(quotaState(812).nextReset) }),
+  ]),
   bannerScenario('quota reached with saved languages', { quota: quotaState(1000), snapshots: savedSnapshots('quota') },
-    /Monthly limit.*saved on .*\(not refreshed\).*Resets on 1 Dec 2026/),
-  bannerScenario('source error', { quota: quotaState(10), snapshots: failedSnapshots }, /Second source unavailable/),
+    () => [
+      t('banners.quotaReached.title'),
+      t('banners.quotaReached.saved', {
+        date: formatDate(new Date(savedSnapshots('quota').find(({ source }) => source === 'sa').fetchedAt)),
+        reset: formatResetDate(quotaState(1000).nextReset),
+      }),
+    ]),
+  bannerScenario('source error', { quota: quotaState(10), snapshots: failedSnapshots }, () => [t('banners.sourceError.sa.title')]),
   {
     name: 'Banner · stale data on the title page',
     render(container) {
@@ -110,7 +120,9 @@ const degradationScenarios = [
       });
     },
     check(container) {
-      const found = [...container.querySelectorAll('.verdict .banner')].some((box) => /data from \d{1,2} [A-Z][a-z]{2} 2026 \(not refreshed\)/.test(box.textContent));
+      const found = [...container.querySelectorAll('.verdict .banner')].some((box) => box.textContent.includes(t('title.banner.stale.text', {
+        source: 'Movie of the Night', date: formatDate(new Date(savedSnapshots('error').find(({ source }) => source === 'sa').fetchedAt)),
+      })));
       // The decorative hero fade bleeds on purpose, so elements are measured rather than the scroll width.
       const edge = container.getBoundingClientRect().right;
       const sticksOut = [...container.querySelectorAll('*')].some((node) => node.getBoundingClientRect().right > edge + 1);
@@ -137,21 +149,21 @@ const degradationScenarios = [
     },
     check: (container) => {
       const problems = checkRegion(container.querySelector('#banners'), 1);
-      if (!/Second source unavailable/.test(container.querySelector('#banners').textContent)) problems.push('the source error is missing');
+      if (!container.querySelector('#banners').textContent.includes(t('banners.sourceError.sa.title'))) problems.push('the source error is missing');
       return problems;
     },
   },
   ...[
-    ['tested', (field) => field.button('Test')],
-    ['replaced', (field) => { field.type('another-sa-key'); field.button('Save'); }],
-    ['removed', (field) => { field.type(''); field.button('Save'); }],
+    ['tested', (field) => field.button(t('settings.key.test'))],
+    ['replaced', (field) => { field.type('another-sa-key'); field.button(t('settings.key.save')); }],
+    ['removed', (field) => { field.type(''); field.button(t('settings.key.save')); }],
   ].map(([change, act]) => ({
     name: `Banner · in the app, source error stays while its result is shown, second key ${change}`,
     async render(container) {
       container.mounted = mountApp(container, bothKeys, { snapshots: failedSnapshots });
       await until(() => container.querySelector('#banners .banner'));
       container.querySelector('.banner__actions button')?.click();
-      container.querySelector('#header button[aria-label="Settings"]')?.click();
+      container.querySelector(`#header button[aria-label="${t('settings.open')}"]`)?.click();
       const input = container.querySelectorAll('#settings input[type="password"]')[1];
       const buttons = (name) => [...container.querySelectorAll('#settings button')].filter((node) => node.textContent === name)[1];
       act({
@@ -163,13 +175,13 @@ const degradationScenarios = [
       });
       await settle();
       await settle();
-      container.querySelector('#header button[aria-label="Back to search"]')?.click();
+      container.querySelector(`#header button[aria-label="${t('settings.back')}"]`)?.click();
       await settle();
     },
     check(container) {
       const text = container.querySelector('#banners').textContent;
       const problems = checkNoOverflow(container.querySelector('#banners'));
-      if (!/Second source unavailable/.test(text)) problems.push(`the source error is gone: ${text}`);
+      if (!text.includes(t('banners.sourceError.sa.title'))) problems.push(`the source error is gone: ${text}`);
       if (!container.querySelector('#title').textContent.includes('Harbour Lights')) problems.push('the result is gone');
       if (container.mounted.loads() !== 1) problems.push(`${container.mounted.loads()} availability loads, expected 1`);
       return problems;
@@ -182,7 +194,7 @@ const degradationScenarios = [
     },
     check(container) {
       const problems = checkRegion(container.querySelector('#banners'), 1);
-      if (!/Languages are paused/.test(container.querySelector('#banners').textContent)) problems.push('the block is not announced');
+      if (!container.querySelector('#banners').textContent.includes(t('banners.quotaReached.paused', { reset: formatResetDate(quotaState(1000).nextReset) }))) problems.push('the block is not announced');
       return problems;
     },
   },
@@ -203,8 +215,8 @@ export default [
     check(container) {
       const problems = checkRegion(container.region, 1);
       const action = container.region.querySelector('.banner__actions button');
-      if (container.region.querySelector('.banner__title')?.textContent !== 'A new version is available') problems.push('the title is wrong');
-      if (action?.textContent !== 'Reload') return [...problems, 'the "Reload" button is missing'];
+      if (container.region.querySelector('.banner__title')?.textContent !== t('banners.update.title')) problems.push('the title is wrong');
+      if (action?.textContent !== t('banners.update.action')) return [...problems, 'the "Reload" button is missing'];
       if (action.getBoundingClientRect().height < 44) problems.push('the button is smaller than a tap target');
       action.click();
       if (container.asked.join() !== 'reload') problems.push('the button does not ask for the reload');
@@ -225,7 +237,7 @@ export default [
         input.value = value;
         input.dispatchEvent(new Event('input', { bubbles: true }));
       };
-      header('Settings');
+      header(t('settings.open'));
       record('opened');
       type(1, 'draft');
       record('typed');
@@ -233,18 +245,18 @@ export default [
       record('reverted');
       type(0, '');
       record('emptied');
-      header('Back to search');
+      header(t('settings.back'));
       await settle();
       record('left');
-      header('Settings');
+      header(t('settings.open'));
       await settle();
       type(1, 'sample-sa-key');
-      button('Save', 1);
+      button(t('settings.key.save'), 1);
       await settle();
       record('saved');
       type(1, 'draft');
-      button('Clear my data');
-      button('Clear data');
+      button(t('settings.data.clear'));
+      button(t('settings.clear.confirm'));
       await settle();
       record('erased');
       // Only the reports are checked; erasure leaves the focused welcome heading, which is not a tap target.
@@ -263,7 +275,7 @@ export default [
     },
     check(container) {
       const problems = checkRegion(container.region, 1);
-      if (!/unsaved changes.*another tab/.test(container.region.textContent)) problems.push('the reason is not given');
+      if (!container.region.textContent.includes(t('banners.update.blocked'))) problems.push('the reason is not given');
       if (!container.region.querySelector('button')) problems.push('the "Reload" button is gone');
       return problems;
     },
@@ -294,7 +306,7 @@ export default [
       if (!action) return [...problems, 'the banner has no action'];
       action.click();
       if (container.opened !== 1) problems.push('the action does not open Settings');
-      if (container.region.querySelector('.banner__title')?.textContent !== 'Languages need a second key') problems.push('the title is wrong');
+      if (container.region.querySelector('.banner__title')?.textContent !== t('banners.tmdbOnly.title')) problems.push('the title is wrong');
       if (getComputedStyle(action).borderTopWidth !== '0px') problems.push('the action button keeps its default border');
       return problems;
     },
@@ -309,7 +321,7 @@ export default [
     check(container) {
       const problems = checkRegion(container.region, 3);
       const titles = [...container.region.querySelectorAll('.banner__title')].map((node) => node.textContent);
-      if (titles.join('|') !== 'Languages need a second key|Quota low') problems.push(`unexpected titles: ${titles.join('|')}`);
+      if (titles.join('|') !== [t('banners.tmdbOnly.title'), 'Quota low'].join('|')) problems.push(`unexpected titles: ${titles.join('|')}`);
       if (container.region.querySelectorAll('.banner--caution').length !== 1) problems.push('the tone class is missing');
       const close = container.region.querySelectorAll('.banner > button[aria-label]');
       if (close.length !== 1) return [...problems, `${close.length} dismiss buttons, expected 1`];
@@ -374,7 +386,7 @@ export default [
       container.mounted.store.set({ banners: [...container.mounted.store.get().banners, plain] });
       container.querySelector('.banner__actions button').click();
       container.mounted.settings.setKey('sa', 'sample-sa-key');
-      container.querySelector('#header button[aria-label="Back to search"]')?.click();
+      container.querySelector(`#header button[aria-label="${t('settings.back')}"]`)?.click();
       await settle();
     },
     check(container) {
@@ -389,14 +401,13 @@ export default [
     async render(container) {
       container.mounted = mountApp(container, { 'wtw.key.tmdb': 'sample-tmdb-key' });
       container.querySelector('.banner__actions button').click();
-      const input = container.querySelector('#settings input[name="sa"], #settings input[id*="sa"]')
-        ?? container.querySelectorAll('#settings input[type="password"]')[1];
+      const input = container.querySelectorAll('#settings input[type="password"]')[1];
       input.value = 'sample-sa-key';
       input.dispatchEvent(new Event('input', { bubbles: true }));
-      const save = [...container.querySelectorAll('#settings button')].filter((node) => node.textContent === 'Save')[1];
+      const save = [...container.querySelectorAll('#settings button')].filter((node) => node.textContent === t('settings.key.save'))[1];
       save.click();
       await settle();
-      container.querySelector('#header button[aria-label="Back to search"]')?.click();
+      container.querySelector(`#header button[aria-label="${t('settings.back')}"]`)?.click();
       await settle();
     },
     check(container) {

@@ -1,3 +1,4 @@
+import { t } from '../../src/i18n/strings.js';
 import { renderInstallHint } from '../../src/render/install.js';
 import { render as renderSearch } from '../../src/render/search.js';
 import { createSettings } from '../../src/settings/keys.js';
@@ -43,9 +44,9 @@ export default [
       if (!hint) return ['the hint is missing'];
       const problems = checkNoOverflow(hint);
       const steps = [...hint.querySelectorAll('li')].map((item) => item.textContent).join('|');
-      if (steps !== 'Tap Share in Safari.|Choose Add to Home Screen.|Keep Open as Web App on.') problems.push(`unexpected steps: ${steps}`);
-      if (!hint.textContent.includes('paste your keys again')) problems.push('the warning about keys is missing');
-      if (!hint.querySelector('button[aria-label="Dismiss"]')) problems.push('there is no dismiss button');
+      if (steps !== [1, 2, 3].map((step) => t(`install.step${step}`, { action: t(`install.step${step}.action`) })).join('|')) problems.push(`unexpected steps: ${steps}`);
+      if (!hint.textContent.includes(t('install.note'))) problems.push('the warning about keys is missing');
+      if (!hint.querySelector(`button[aria-label="${t('install.dismiss')}"]`)) problems.push('there is no dismiss button');
       return problems;
     },
   },
@@ -76,7 +77,7 @@ export default [
     },
     check(container) {
       const { slot, options } = container.mounted;
-      container.querySelector('button[aria-label="Dismiss"]').click();
+      container.querySelector(`button[aria-label="${t('install.dismiss')}"]`).click();
       const problems = absent(container);
       // The gallery's main landmark stands for the page's.
       if (document.activeElement !== slot.closest('main')) problems.push('the focus is lost after dismissing');

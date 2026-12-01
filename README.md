@@ -53,6 +53,8 @@ The same availability result at 390 px and 1280 px in dark mode, using fictional
 2. In **Settings → API keys**, add your TMDB **API Read Access Token**. See [Create your API keys](#create-your-api-keys) for setup.
 3. Pick your country, search for a movie or series, then select a result and a streaming service.
 
+The interface is available in English and French. It follows your browser language by default. Choose **Settings → Language** to switch between English and French.
+
 ### Install on iPhone
 
 1. Open the instance in Safari and tap **Share → Add to Home Screen**.
@@ -129,7 +131,7 @@ $ npm test
 $ npm run verify
 ```
 
-The verification suite captures mobile and desktop screenshots in both themes, runs accessibility and Lighthouse checks, and checks for console errors and horizontal overflow. Set `SHOTS_DIR` to direct captures to another directory. GitHub Actions runs the checks on pull requests to `dev` and `main`.
+The verification suite captures mobile and desktop screenshots in English and French in both themes, runs accessibility and Lighthouse checks, and checks for console errors and horizontal overflow. Set `SHOTS_DIR` to direct captures to another directory. GitHub Actions runs the checks on pull requests to `dev` and `main`.
 
 <br/>
 

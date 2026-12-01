@@ -38,10 +38,11 @@ test('stages only site entries and publishes instance URLs under a sub-path', as
   for (const directory of ['test', 'scripts', 'node_modules', 'docs', 'assets', 'icons', '_site']) {
     fs.mkdirSync(path.join(root, directory));
   }
-  for (const file of ['package.json', '404.html', 'robots.txt', 'icon.svg', 'assets/share.png', '_site/stale.html']) {
+  for (const file of ['package.json', 'robots.txt', 'icon.svg', 'assets/share.png', '_site/stale.html']) {
     fs.writeFileSync(path.join(root, file), '');
   }
   fs.writeFileSync(path.join(root, 'about.html'), index);
+  fs.writeFileSync(path.join(root, '404.html'), '<a href="./">Home</a><script type="module" src="src/main.js"></script>');
   const result = run(root, base.slice(0, -1));
   assert.equal(result.status, 0, result.stderr);
   const output = path.join(root, '_site');
@@ -50,6 +51,9 @@ test('stages only site entries and publishes instance URLs under a sub-path', as
     'manifest.webmanifest', 'robots.txt', 'sitemap.xml', 'src', 'sw.js',
   ]);
   assert.equal(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), index);
+
+  assert.equal(fs.readFileSync(path.join(output, '404.html'), 'utf8'),
+    '<a href="/wheretowatch/">Home</a><script type="module" src="/wheretowatch/src/main.js"></script>');
 
   const server = await startServer(output, 0, { prefix: '/wheretowatch' });
   t.after(() => server.close());

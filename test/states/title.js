@@ -1,3 +1,4 @@
+import { compareText, countryName, formatDate, languageName, t } from '../../src/i18n/strings.js';
 // Title page states, built from the reconcile datasets (#16) run through reconcile() and computeVerdict().
 import { HttpError } from '../../src/api/http.js';
 import { SHOW_SERVICE_LOGOS } from '../../src/data/services.js';
@@ -75,7 +76,7 @@ function checkFits(container) {
   return wide ? [`<${wide.localName} class="${wide.getAttribute('class') ?? ''}"> sticks out of its container`] : [];
 }
 const text = (container, selector) => container.querySelector(selector)?.textContent ?? '';
-const countPattern = /\b\d[\d,]* (?:covered )?(?:country|countries)\b/;
+const hasCountryCount = (value) => /\b\d[\d,]* (?:covered )?(?:country|countries|pays)\b/.test(value);
 const datePattern = /\b\d{1,2} [A-Z][a-z]{2} 2026/;
 
 // The verdict is announced through a polite status region that holds the verdict card.
@@ -85,7 +86,8 @@ function checkLive(container) {
   return live.querySelector('.verdict') ? [] : ['the verdict is not inside the polite status region'];
 }
 
-const dateOf = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const dateOf = (iso) => formatDate(new Date(iso), 'UTC');
+const countryCount = (count, covered = false) => t(`verdict.${covered ? 'covered.' : ''}${count === 1 ? 'country' : 'countries'}`, { count });
 const SOURCE_NAMES = { tmdb: 'JustWatch via TMDB', sa: 'Movie of the Night' };
 
 // Each verdict names its source(s), each with its own retrieval date from the fixture, and the exact
@@ -103,8 +105,8 @@ function checkVerdictContent(container, verdict) {
     const name = SOURCE_NAMES[source];
     const date = dateOf(fetchedAt);
     const pair = verdict.kind === 'insufficient'
-      ? [...card.querySelectorAll('li')].some((item) => item.textContent.startsWith(`${name}:`) && item.textContent.includes(date))
-      : shown.includes(`${name}, ${date}`);
+      ? [...card.querySelectorAll('li')].some((item) => item.textContent.includes(name) && item.textContent.includes(date))
+      : shown.includes(t('title.detail.dated', { source: name, date }));
     if (!pair) problems.push(`the verdict does not show ${name} with its date ${date}`);
   }
   for (const { source } of verdict.perSourceNotes.filter((note) => !named.includes(note))) {
@@ -112,17 +114,16 @@ function checkVerdictContent(container, verdict) {
   }
   const counted = verdict.kind === 'insufficient' ? shown : text(container, '.verdict__headline');
   if (verdict.count !== null) {
-    const exact = new RegExp(`\\b${verdict.count} (?:covered )?countr(?:y|ies)\\b`);
-    if (!exact.test(counted)) problems.push(`the verdict does not show the ${verdict.count} countries`);
-  } else if (countPattern.test(counted)) problems.push('the verdict shows a count despite unknown coverage');
+    if (!counted.includes(countryCount(verdict.count, verdict.kind === 'notFound'))) problems.push(`the verdict does not show the ${verdict.count} countries`);
+  } else if (hasCountryCount(counted)) problems.push('the verdict shows a count despite unknown coverage');
   // Each answering source carries its contractual notice, and only that source.
   const noteText = text(container, '.data-note');
   const night = container.querySelector('.data-note a[href="https://www.movieofthenight.com/about/api"]');
-  for (const [id, shownNotice] of [['tmdb', noteText.includes('Availability data: JustWatch')], ['sa', Boolean(night)]]) {
+  for (const [id, shownNotice] of [['tmdb', noteText.includes(t('common.attribution.justwatch'))], ['sa', Boolean(night)]]) {
     const answered = responding.some(({ source }) => source === id);
     if (answered !== shownNotice) problems.push(`the ${id} attribution notice is ${shownNotice ? 'shown without' : 'missing for'} its data`);
   }
-  if (night && !noteText.includes('Streaming availability information is provided by Streaming Availability API by Movie of the Night')) problems.push('the Movie of the Night notice wording differs');
+  if (night && !noteText.includes(t('common.attribution.night'))) problems.push('the Movie of the Night notice wording differs');
   if (/\b(nowhere|never)\b/i.test(full)) problems.push('forbidden wording');
   return problems;
 }
@@ -213,7 +214,8 @@ const uncoveredInput = {
 };
 const rowOf = (container, name) => [...container.querySelectorAll('.country')].find((node) => node.querySelector('.country__name')?.firstChild.textContent === name);
 
-function openLanguages(container, name) {
+function openLanguages(container, code) {
+  const name = countryName(code.toUpperCase());
   const row = rowOf(container, name);
   if (!row) return { problems: [`${name} is missing`] };
   const toggle = row.querySelector('.country__toggle');
@@ -253,7 +255,7 @@ function offerScenario(name, country, expected) {
       const { problems, panel } = openLanguages(container, country);
       if (!panel) return problems;
       const lines = [...panel.querySelectorAll('.langs__offers p')].map((node) => node.textContent);
-      if (lines.join('|') !== expected.join('|')) problems.push(`wrong offer lines: "${lines.join('|')}"`);
+      if (lines.join('|') !== expected().join('|')) problems.push(`wrong offer lines: "${lines.join('|')}"`);
       if (/undefined|null|Invalid/.test(panel.textContent)) problems.push('missing data is printed');
       return [...problems, ...checkFits(container)];
     },
@@ -313,10 +315,10 @@ function checkPicker(container) {
   if (!field) return ['the service picker is missing'];
   const problems = [];
   const label = container.querySelector(`label[for="${field.id}"]`);
-  if (label?.textContent !== 'Service') problems.push('the picker has no visible "Service" label');
+  if (label?.textContent !== t('title.service.label')) problems.push('the picker has no visible "Service" label');
   const names = [...field.options].map((option) => option.textContent);
   if (names[0] !== 'Netflix') problems.push(`Netflix is not first (${names[0]})`);
-  if (names.at(-1) !== 'All services') problems.push('"All services" is not the last entry');
+  if (names.at(-1) !== t('title.service.all')) problems.push('"All services" is not the last entry');
   const [labelBox, fieldBox] = [label, field].map((node) => node?.getBoundingClientRect());
   if (labelBox && !(labelBox.right <= fieldBox.left && labelBox.top < fieldBox.bottom && labelBox.bottom > fieldBox.top)) {
     problems.push('the "Service" label is not on the left of the select, on the same row');
@@ -328,9 +330,11 @@ function checkPicker(container) {
 const allRows = (container) => [...container.querySelectorAll('section.group')].flatMap((group) => [...group.querySelectorAll('.country')]
   .map((row) => `${group.querySelector('.group__title').textContent} / ${text(row, '.country__name')} / ${text(row, '.badge')}`));
 const checkRows = (container, expected) => (allRows(container).join('; ') === expected.join('; ') ? [] : [`wrong rows: ${allRows(container).join('; ')}`]);
-const TMDB_ONLY = 'JustWatch via TMDB only';
-const homeRows = (appleSource) => [
-  'Subscription / Canal+ / Confirmed', `Rent / Apple TV / ${appleSource}`, 'Rent / Prime Video / Confirmed', `Buy / Prime Video / ${TMDB_ONLY}`,
+const tmdbOnly = () => t('title.badge.only', { source: SOURCE_NAMES.tmdb });
+const serviceRow = (type, service, badge) => `${t(`title.group.${type}`)} / ${service} / ${badge}`;
+const homeRows = (confirmed = t('title.badge.confirmed')) => [
+  serviceRow('subscription', 'Canal+', confirmed), serviceRow('rent', 'Apple TV', tmdbOnly()),
+  serviceRow('rent', 'Prime Video', confirmed), serviceRow('buy', 'Prime Video', tmdbOnly()),
 ];
 
 // The coverage endpoint of one or both sources failed: the offers they listed are still known.
@@ -391,40 +395,38 @@ const serviceScenarios = [
   serviceScenario('Title · all services, coverage of one source unknown', unknownCoverage(withoutNetflix, 'tmdb'), {
     choice: 'all',
     verify(container) {
-      const problems = checkRows(container, homeRows(TMDB_ONLY));
-      if (!/4 ways to watch in France/.test(text(container, '.verdict__headline'))) problems.push(`wrong headline: ${text(container, '.verdict__headline')}`);
-      if (!/JustWatch via TMDB is not known, so this list may be incomplete/.test(text(container, '.verdict'))) problems.push('the unknown coverage is not reported');
+      const problems = checkRows(container, homeRows());
+      if (!(text(container, '.verdict__headline')).includes(t('title.service.ways', { count: 4, country: 'France' }))) problems.push(`wrong headline: ${text(container, '.verdict__headline')}`);
+      if (!(text(container, '.verdict')).includes(t('title.banner.coverageUnknown.allText', { source: SOURCE_NAMES.tmdb }))) problems.push('the unknown coverage is not reported');
       return problems;
     },
   }),
   serviceScenario('Title · all services, coverage of both sources unknown', unknownCoverage(withoutNetflix, 'tmdb', 'sa'), {
     choice: 'all',
     verify(container) {
-      const problems = checkRows(container, homeRows(TMDB_ONLY));
+      const problems = checkRows(container, homeRows());
       if (container.querySelectorAll('.verdict .banner').length !== 2) problems.push('both unknown coverages are not reported');
       return problems;
     },
   }),
   serviceScenario('Title · all services, unknown coverage and no listed offer at home', unknownCoverage(withoutNetflix, 'tmdb', 'sa'), {
     choice: 'all', home: 'jp',
-    verify: (container) => /Not enough data to conclude/.test(text(container, '.verdict__headline')) && container.querySelector('.verdict .banner')
+    verify: (container) => (text(container, '.verdict__headline')).includes(t('title.insufficient.headline')) && container.querySelector('.verdict .banner')
       ? [] : [`an absence is claimed despite unknown coverage: ${text(container, '.verdict__headline')}`],
   }),
   serviceScenario('Title · all services, single source', singleSource, {
     choice: 'all',
-    verify: (container) => checkRows(container, [
-      `Subscription / Canal+ / ${TMDB_ONLY}`, `Rent / Apple TV / ${TMDB_ONLY}`, `Rent / Prime Video / ${TMDB_ONLY}`, `Buy / Prime Video / ${TMDB_ONLY}`,
-    ]),
+    verify: (container) => checkRows(container, homeRows(tmdbOnly())),
   }),
 
   serviceScenario('Title · picker, Netflix absent while other services are present', withoutNetflix, {
     verify(container) {
       const problems = checkPicker(container);
       const names = [...select(container).options].map((option) => option.textContent);
-      if (names.join('|') !== 'Netflix|Apple TV|Canal+|Disney Plus|Prime Video|All services') problems.push(`unexpected entries: ${names.join('|')}`);
-      if (!/Not found on Netflix/.test(text(container, '.verdict__headline'))) problems.push('Netflix is not reported as absent');
+      if (names.join('|') !== `Netflix|Apple TV|Canal+|Disney Plus|Prime Video|${t('title.service.all')}`) problems.push(`unexpected entries: ${names.join('|')}`);
+      if (!(text(container, '.verdict__headline')).includes(t('verdict.notFound', { service: 'Netflix', countries: countryCount(2, true) }))) problems.push('Netflix is not reported as absent');
       choose(container, 'tmdb:119');
-      if (select(container).value !== 'tmdb:119' || !/Available on Prime Video in 1 country/.test(text(container, '.verdict__headline'))) problems.push(`choosing Prime Video does not recompute the verdict: ${text(container, '.verdict__headline')}`);
+      if (select(container).value !== 'tmdb:119' || !(text(container, '.verdict__headline')).includes(t('verdict.available', { service: 'Prime Video', countries: countryCount(1) }))) problems.push(`choosing Prime Video does not recompute the verdict: ${text(container, '.verdict__headline')}`);
       if (document.activeElement !== select(container)) problems.push('the picker lost the keyboard focus after a change');
       return problems;
     },
@@ -432,7 +434,7 @@ const serviceScenarios = [
   serviceScenario('Title · picker, service without an offer in the reference country', withoutNetflix, {
     choice: 'tmdb:337',
     verify(container) {
-      return /Not on Disney Plus/.test(text(container, '.home')) ? [] : [`the reference country line is wrong: ${text(container, '.home')}`];
+      return (text(container, '.home')).includes(t('title.home.notFound', { service: 'Disney Plus' })) ? [] : [`the reference country line is wrong: ${text(container, '.home')}`];
     },
   }),
   serviceScenario('Title · all services, reference country', withoutNetflix, {
@@ -440,34 +442,34 @@ const serviceScenarios = [
     verify(container) {
       const problems = checkPicker(container);
       if (select(container).value !== 'all') problems.push('"All services" is not selected');
-      if (!/4 ways to watch in France/.test(text(container, '.verdict__headline'))) problems.push(`wrong headline: ${text(container, '.verdict__headline')}`);
+      if (!(text(container, '.verdict__headline')).includes(t('title.service.ways', { count: 4, country: 'France' }))) problems.push(`wrong headline: ${text(container, '.verdict__headline')}`);
       const groups = [...container.querySelectorAll('section.group')].map((node) => node.querySelector('.group__title').textContent);
-      if (groups.join() !== 'Subscription,Rent,Buy') problems.push(`wrong groups: ${groups}`);
-      problems.push(...checkRows(container, homeRows(TMDB_ONLY)));
+      if (groups.join() !== ['subscription', 'rent', 'buy'].map((type) => t(`title.group.${type}`)).join()) problems.push(`wrong groups: ${groups}`);
+      problems.push(...checkRows(container, homeRows()));
       if (container.querySelector('.home')) problems.push('the single-service country line is still shown');
       choose(container, 'netflix');
-      if (!/Not found on Netflix/.test(text(container, '.verdict__headline'))) problems.push('going back to a service does not restore its verdict');
+      if (!(text(container, '.verdict__headline')).includes(t('verdict.notFound', { service: 'Netflix', countries: countryCount(2, true) }))) problems.push('going back to a service does not restore its verdict');
       return problems;
     },
   }),
   serviceScenario('Title · all services, no offer in the reference country', catalogue([['Canal+', 'fr', 'subscription', 381]], ['fr', 'jp']), {
     choice: 'all', home: 'jp',
-    verify: (container) => /No offer found in Japan/.test(text(container, '.verdict__headline')) ? [] : ['the empty all-services state is missing'],
+    verify: (container) => (text(container, '.verdict__headline')).includes(t('title.service.none', { country: countryName('JP') })) ? [] : ['the empty all-services state is missing'],
   }),
   serviceScenario('Title · all services, reference country covered by no source', withoutNetflix, {
     choice: 'all', home: 'jp',
-    verify: (container) => /Not enough data to conclude/.test(text(container, '.verdict__headline')) ? [] : ['an uncovered country is reported as without offer'],
+    verify: (container) => (text(container, '.verdict__headline')).includes(t('title.insufficient.headline')) ? [] : ['an uncovered country is reported as without offer'],
   }),
   serviceScenario('Title · all services, no reference country', withoutNetflix, {
     choice: 'all', home: null,
-    verify: (container) => /Choose your country in Settings/.test(text(container, '.verdict')) ? [] : ['the missing country is not explained'],
+    verify: (container) => (text(container, '.verdict')).includes(t('title.service.noCountry')) ? [] : ['the missing country is not explained'],
   }),
   serviceScenario('Title · picker, fifteen services (390 px, no horizontal scroll)', fifteen, {
     choice: 'all',
     verify(container) {
       const problems = checkPicker(container);
       if (select(container).options.length !== 17) problems.push(`expected 17 entries, saw ${select(container).options.length}`);
-      if (!/15 ways to watch in France/.test(text(container, '.verdict__headline'))) problems.push('the fifteen services are not all counted');
+      if (!(text(container, '.verdict__headline')).includes(t('title.service.ways', { count: 15, country: 'France' }))) problems.push('the fifteen services are not all counted');
       if (document.documentElement.scrollWidth > document.documentElement.clientWidth) problems.push('the page scrolls horizontally');
       return problems;
     },
@@ -507,7 +509,7 @@ const scenarios = [
     verify(container) {
       const problems = [];
       const live = container.querySelector('[role="status"][aria-live="polite"]');
-      if (!live?.textContent.includes('Checking availability')) problems.push('the loading text is not announced');
+      if (!live?.textContent.includes(t('title.loading'))) problems.push('the loading text is not announced');
       if (live?.querySelector('[aria-busy="true"]') === null) problems.push('the loading card is not marked busy');
       return problems;
     },
@@ -516,11 +518,11 @@ const scenarios = [
     verify(container) {
       const problems = [...checkBadges(container)];
       if (!container.querySelector('.home')) problems.push('the reference country line is missing');
-      else if (!/France/.test(text(container, '.home')) || !/On Netflix/.test(text(container, '.home'))) problems.push('the reference country verdict is wrong');
+      else if (!/France/.test(text(container, '.home')) || !(text(container, '.home')).includes(t('title.home.available', { service: 'Netflix' }))) problems.push('the reference country verdict is wrong');
       if (container.querySelector('.verdict').firstElementChild !== container.querySelector('.home')) problems.push('the reference country is not the first line of the verdict');
       const titles = [...container.querySelectorAll('.group__title')].map((node) => node.textContent);
-      for (const expected of ['Subscription', 'Free with ads', 'Rent']) if (!titles.includes(expected)) problems.push(`the ${expected} group is missing`);
-      if (!/Show \d+ more/.test(text(container, '.more'))) problems.push('the show-more control is missing');
+      for (const expected of ['subscription', 'free', 'rent'].map((type) => t(`title.group.${type}`))) if (!titles.includes(expected)) problems.push(`the ${expected} group is missing`);
+      if (!text(container, '.more').includes(t('title.more.show', { count: container.querySelectorAll('.countries li[hidden]').length }))) problems.push('the show-more control is missing');
       const more = container.querySelector('.more');
       const hiddenBefore = container.querySelectorAll('.countries li[hidden]').length;
       more.click();
@@ -528,7 +530,7 @@ const scenarios = [
       more.click();
       if (container.querySelectorAll('.countries li[hidden]').length !== hiddenBefore) problems.push('the show-fewer control does not collapse the list');
       const names = [...container.querySelectorAll('.group:first-of-type .country__name')].map((node) => node.firstChild.textContent);
-      if (names.join('|') !== [...names].sort((a, b) => a.localeCompare(b)).join('|')) problems.push('the countries are not listed A to Z');
+      if (names.join('|') !== [...names].sort((a, b) => compareText(a, b)).join('|')) problems.push('the countries are not listed A to Z');
       problems.push(...has(container, '.data-note a[href^="https://www.themoviedb.org/movie/11/watch?locale="]', 'the TMDB watch-provider link'));
       problems.push(...has(container, '.data-note a[href^="https://www.netflix.com/"]', 'the direct service link'));
       problems.push(...has(container, '.covered', 'the list of covered countries'));
@@ -536,39 +538,39 @@ const scenarios = [
     },
   }),
   scenario('Title · available, reference country not found', result(wide, { homeCountry: 'CL' }), {
-    verify: (container) => /Not on Netflix/.test(text(container, '.home')) ? [] : ['the reference country is not reported as absent'],
+    verify: (container) => (text(container, '.home')).includes(t('title.home.notFound', { service: 'Netflix' })) ? [] : ['the reference country is not reported as absent'],
   }),
   scenario('Title · sources disagree', result(disagreement), {
     verify(container) {
       const problems = [];
       if (!container.querySelector('.badge--disagree')) problems.push('the diverging badge is missing');
-      if (!/Subscription \(JustWatch via TMDB\)/.test(text(container, '.country:has(.badge--disagree)'))) problems.push('the reporting source is not named');
+      if (!(text(container, '.country:has(.badge--disagree)')).includes(t('title.offer.bySource', { types: t('title.offer.subscription'), source: SOURCE_NAMES.tmdb }))) problems.push('the reporting source is not named');
       return problems;
     },
   }),
   scenario('Title · both sources, different offer types', result(divergingTypes), {
-    verify: (container) => /Subscription \(JustWatch via TMDB\)/.test(text(container, '.country')) && /Rent \(Movie of the Night\)/.test(text(container, '.country')) ? [] : ['the offer types are not listed per source'],
+    verify: (container) => (text(container, '.country')).includes(t('title.offer.bySource', { types: t('title.offer.subscription'), source: SOURCE_NAMES.tmdb })) && (text(container, '.country')).includes(t('title.offer.bySource', { types: t('title.offer.rent'), source: SOURCE_NAMES.sa })) ? [] : ['the offer types are not listed per source'],
   }),
   scenario('Title · only one source reports the country', result(outsideSaCoverage), {
-    verify: (container) => /JustWatch via TMDB only/.test(text(container, '.badge')) ? [] : ['the single-source badge is missing'],
+    verify: (container) => ([...container.querySelectorAll('.badge')].some((badge) => badge.textContent === tmdbOnly())) ? [] : ['the single-source badge is missing'],
   }),
   scenario('Title · not found on the service', result(disagreement, { serviceKey: 'Hulu' }), {
     verify(container) {
       const problems = [];
-      if (!/Not found on Hulu in the 3 covered countries/.test(text(container, '.verdict__headline'))) problems.push('the not-found headline is wrong');
-      if (!/may be available elsewhere/.test(text(container, '.verdict'))) problems.push('the coverage limit is not stated');
+      if (!(text(container, '.verdict__headline')).includes(t('verdict.notFound', { service: 'Hulu', countries: countryCount(3, true) }))) problems.push('the not-found headline is wrong');
+      if (!(text(container, '.verdict')).includes(t('verdict.limit', { service: 'Hulu' }))) problems.push('the coverage limit is not stated');
       return problems;
     },
   }),
   scenario('Title · not recognized by the second source', result(saNotRecognized), {
-    verify: (container) => /Second source: title not recognized/.test(text(container, '.banner')) ? [] : ['the not-recognized notice is missing'],
+    verify: (container) => (text(container, '.banner')).includes(t('title.banner.notRecognized.title')) ? [] : ['the not-recognized notice is missing'],
   }),
   scenario('Title · insufficient data', result({
     ...saNotRecognized, snapshots: [{ ...saNotRecognized.snapshots[0], status: 'empty', offers: [] }, saNotRecognized.snapshots[1]],
   }), {
     verify(container) {
       const problems = [];
-      if (!/Not enough data to conclude/.test(text(container, '.verdict__headline'))) problems.push('the insufficient headline is wrong');
+      if (!(text(container, '.verdict__headline')).includes(t('title.insufficient.headline'))) problems.push('the insufficient headline is wrong');
       problems.push(...has(container, '.verdict a[href^="https://www.themoviedb.org/"]', 'the TMDB check link'));
       return problems;
     },
@@ -579,7 +581,7 @@ const scenarios = [
   }), {
     verify(container) {
       const notice = text(container, '.banner');
-      return /Coverage from an older list/.test(notice) && /18 Nov 2026/.test(notice) ? [] : ['the dated coverage notice is missing'];
+      return notice.includes(t('title.banner.coverageStale.title')) && notice.includes(dateOf('2026-11-18T12:00:00Z')) ? [] : ['the dated coverage notice is missing'];
     },
   }),
   scenario('Title · coverage of an unknown source', result({
@@ -588,8 +590,8 @@ const scenarios = [
     expected: { count: null },
     verify(container) {
       const problems = [];
-      if (!/Coverage of a source unknown/.test(text(container, '.banner'))) problems.push('the unknown coverage notice is missing');
-      if (countPattern.test(text(container, '.verdict__headline'))) problems.push('a country count is shown');
+      if (!(text(container, '.banner')).includes(t('title.banner.coverageUnknown.title'))) problems.push('the unknown coverage notice is missing');
+      if (hasCountryCount(text(container, '.verdict__headline'))) problems.push('a country count is shown');
       return problems;
     },
   }),
@@ -597,62 +599,71 @@ const scenarios = [
     verify(container) {
       const problems = [];
       const tmdbWatch = 'https://www.themoviedb.org/movie/11/watch?locale=FR';
-      const link = [...container.querySelectorAll('.data-note a')].find((node) => node.textContent.includes('TMDB'));
+      const link = [...container.querySelectorAll('.data-note a')].find((node) => node.textContent.includes(t('common.attribution.tmdbName')));
       if (link?.getAttribute('href') !== tmdbWatch) problems.push(`the TMDB link goes to ${link?.getAttribute('href') ?? 'nowhere'}, not ${tmdbWatch}`);
-      if (!text(container, '.data-note').includes('Availability data: JustWatch')) problems.push('the JustWatch notice is missing');
+      if (!text(container, '.data-note').includes(t('common.attribution.justwatch'))) problems.push('the JustWatch notice is missing');
       if (container.querySelector('.data-note a[href="https://www.movieofthenight.com/about/api"]')) problems.push('the Movie of the Night notice is shown without its data');
       return problems;
     },
   }),
   scenario('Title · series, one source', result(saAbsent, { mediaType: 'tv' }, series), {
-    verify: (container) => /Whole series, not per season/.test(text(container, '.title-head__meta')) ? [] : ['the series scope is not stated'],
+    verify: (container) => (text(container, '.title-head__meta')).includes(t('title.meta.series')) ? [] : ['the series scope is not stated'],
   }),
   scenario('Title · long title', result(wide, {}, longTitle)),
   scenario('Title · languages, complete and about ten subtitles (overflow)', result(languagesInput), {
     verify(container) {
-      const opened = openLanguages(container, 'Japan');
+      const opened = openLanguages(container, 'jp');
       const problems = [...opened.problems];
       const lists = [...opened.panel.querySelectorAll('dt')].map((node) => node.textContent);
-      if (lists.join() !== 'Audio,Subtitles') problems.push('the Audio and Subtitles lists are missing');
+      if (lists.join() !== [t('title.langs.audio'), t('title.langs.subtitle')].join()) problems.push('the Audio and Subtitles lists are missing');
       const audio = [...opened.panel.querySelectorAll('.langs__list > div:nth-child(1) li')].map((node) => node.textContent);
-      if (audio.join() !== 'English,French,Japanese') problems.push(`audio languages are wrong: ${audio}`);
+      if (audio.join() !== ['en', 'fr', 'ja'].map(languageName).sort(compareText).join()) problems.push(`audio languages are wrong: ${audio}`);
       const subtitles = [...opened.panel.querySelectorAll('.langs__list > div:nth-child(2) li')].map((node) => node.textContent);
-      if (subtitles.length !== 14 || !subtitles.includes('Japanese (SDH)') || subtitles.indexOf('Japanese') + 1 !== subtitles.indexOf('Japanese (SDH)')) problems.push('subtitles or their SDH variants are wrong');
-      if (!/deaf and hard of hearing/.test(opened.panel.textContent)) problems.push('the SDH note is missing');
-      const brazil = openLanguages(container, 'Brazil');
-      if (!/Brazilian Portuguese/.test(brazil.panel?.textContent ?? '')) problems.push('the regional variant is not named');
+      if (subtitles.length !== 14 || !subtitles.includes(t('title.langs.sdh', { language: languageName('ja') })) || subtitles.indexOf(languageName('ja')) + 1 !== subtitles.indexOf(t('title.langs.sdh', { language: languageName('ja') }))) problems.push('subtitles or their SDH variants are wrong');
+      if (!(opened.panel.textContent).includes(t('title.langs.sdhNote'))) problems.push('the SDH note is missing');
+      const brazil = openLanguages(container, 'br');
+      if (!(brazil.panel?.textContent ?? '').includes(languageName('pt-BR'))) problems.push('the regional variant is not named');
       problems.push(...closeLanguages(brazil, 'Brazil'));
       // Left open for the screenshots: the longest list is the one that must not overflow.
       return problems;
     },
   }),
-  offerScenario('Title · offer details, upcoming expiry', 'Japan', ['Subscription · HD · Leaves on 31 Dec 2099', 'Rent · UHD', 'Rent · SD']),
-  offerScenario('Title · offer details, UHD quality', 'Canada', ['Subscription · UHD']),
-  offerScenario('Title · offer details, missing data', 'Germany', []),
+  offerScenario('Title · offer details, upcoming expiry', 'jp', () => [
+    `${t('title.offer.subscription')} · HD · ${t('title.offer.leaves', { date: dateOf('2099-12-31T12:00:00Z') })}`,
+    `${t('title.offer.rent')} · UHD`, `${t('title.offer.rent')} · SD`,
+  ]),
+  offerScenario('Title · offer details, UHD quality', 'ca', () => [`${t('title.offer.subscription')} · UHD`]),
+  offerScenario('Title · offer details, missing data', 'de', () => []),
   scenario('Title · languages, subtitles only', result(languagesInput), {
     verify(container) {
-      const opened = openLanguages(container, 'Canada');
+      const opened = openLanguages(container, 'ca');
       const text = opened.panel?.textContent ?? '';
       const problems = [...opened.problems];
-      if (!/Audio\s*None listed/.test(text) || !/FrenchEnglish|English.*French/.test(text)) problems.push('subtitles without audio are not shown');
-      if (/deaf and hard/.test(text)) problems.push('an SDH note shows without SDH subtitles');
+      const lists = new Map([...opened.panel?.querySelectorAll('.langs__list > div') ?? []].map((group) => [
+        group.querySelector('dt').textContent, [...group.querySelectorAll('dd li')].map((node) => node.textContent),
+      ]));
+      if (lists.get(t('title.langs.audio'))?.join() !== t('title.langs.none')) problems.push('the audio list should be empty');
+      if (lists.get(t('title.langs.subtitle'))?.join() !== ['en', 'fr'].map(languageName).sort(compareText).join()) {
+        problems.push('the subtitle list should contain English and French');
+      }
+      if (text.includes(t('title.langs.sdhNote'))) problems.push('an SDH note shows without SDH subtitles');
       problems.push(...closeLanguages(opened, 'Canada'));
       return problems;
     },
   }),
   scenario('Title · languages missing', result(languagesInput), {
     verify(container) {
-      const opened = openLanguages(container, 'Germany');
+      const opened = openLanguages(container, 'de');
       const problems = [...opened.problems];
-      if (!/Languages not provided by the source/.test(opened.panel?.textContent ?? '')) problems.push('the missing-languages note is absent');
+      if (!(opened.panel?.textContent ?? '').includes(t('title.langs.missing'))) problems.push('the missing-languages note is absent');
       return problems;
     },
   }),
   scenario('Title · languages, country outside second-source coverage', result(languagesInput), {
     verify(container) {
-      const opened = openLanguages(container, 'United States');
+      const opened = openLanguages(container, 'us');
       const problems = [...opened.problems];
-      if (!/Second source: country not covered/.test(opened.panel?.textContent ?? '')) problems.push('the uncovered-country note is absent');
+      if (!(opened.panel?.textContent ?? '').includes(t('title.langs.notCovered'))) problems.push('the uncovered-country note is absent');
       if (opened.panel?.querySelector('dl')) problems.push('languages are shown for an uncovered country');
       return problems;
     },
@@ -660,7 +671,7 @@ const scenarios = [
   scenario('Title · languages, show fewer keeps the language entries', result(manyCountries), {
     verify(container) {
       const problems = [];
-      const opened = openLanguages(container, 'Australia');
+      const opened = openLanguages(container, 'au');
       problems.push(...opened.problems);
       const entries = () => container.querySelectorAll('.langs li:not([hidden])').length;
       const rows = () => [...more.closest('.group').querySelectorAll('.countries > li')].filter((node) => !node.hidden).length;
@@ -677,14 +688,14 @@ const scenarios = [
   }),
   scenario('Title · languages, known uncovered country with an empty second-source answer', result(uncoveredInput), {
     verify(container) {
-      const opened = openLanguages(container, 'United States');
+      const opened = openLanguages(container, 'us');
       const note = opened.panel?.textContent ?? '';
-      return [...opened.problems, ...(/Second source: country not covered/.test(note) ? [] : [`wrong note: ${note}`])];
+      return [...opened.problems, ...((note).includes(t('title.langs.notCovered')) ? [] : [`wrong note: ${note}`])];
     },
   }),
   scenario('Title · languages, keyboard', result(languagesInput), {
     verify(container) {
-      const toggle = rowOf(container, 'France')?.querySelector('button');
+      const toggle = rowOf(container, countryName('FR'))?.querySelector('button');
       if (!toggle || toggle.localName !== 'button') return ['the country toggle is not a native button'];
       if (toggle.tabIndex < 0) return ['the toggle is not focusable'];
       toggle.focus();
@@ -705,11 +716,11 @@ const scenarios = [
     verify(container) {
       const problems = [];
       const buttons = [...container.querySelectorAll('.verdict .btn')];
-      if (!/Check my keys/.test(buttons[0]?.textContent) || !buttons[0].classList.contains('btn--primary')) problems.push('"Check my keys" is not the primary action');
+      if (!(buttons[0]?.textContent === t('title.error.checkKeys')) || !buttons[0].classList.contains('btn--primary')) problems.push('"Check my keys" is not the primary action');
       buttons[0]?.click();
       buttons[1]?.click();
       if (container.log.join() !== 'keys,retry') problems.push('the error actions do not call their handlers');
-      if (!/No availability data was retrieved/.test(text(container, '.verdict'))) problems.push('the missing retrieval is not explained');
+      if (!(text(container, '.verdict')).includes(t('verdict.noRetrieval'))) problems.push('the missing retrieval is not explained');
       return problems;
     },
   }),
