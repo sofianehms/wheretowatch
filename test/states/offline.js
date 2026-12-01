@@ -1,9 +1,15 @@
+import { formatDate, t } from '../../src/i18n/strings.js';
 import { createCache } from '../../src/api/cache.js';
 import { createSources, titleKeys } from '../../src/api/sources.js';
 import { startApp } from '../../src/app.js';
 import { createSettings } from '../../src/settings/keys.js';
 import { createStore } from '../../src/state.js';
 import { checkNoOverflow } from './kit.js';
+
+const dateOf = (day) => formatDate(Date.UTC(2026, 10, day), 'UTC');
+const savedMeta = (status, day, count) => t('search.offline.meta', {
+  summary: t(`search.offline.${status}`, { service: 'Netflix', count }), date: dateOf(day),
+});
 
 function memoryStorage(initial) {
   const entries = new Map(Object.entries(initial));
@@ -88,7 +94,7 @@ function untouchedSearch(container) {
   field.focus();
   const text = container.querySelector('#search').textContent;
   if (field.disabled || field.value !== '') problems.push('the field is not empty and enabled');
-  if (/Search failed|Searching/.test(text)) problems.push(`a search from before the cut is back: ${text}`);
+  if ([t('search.error.title'), t('search.loading')].some((message) => text.includes(message))) problems.push(`a search from before the cut is back: ${text}`);
   if (field.getAttribute('aria-expanded') === 'true') problems.push('the suggestions open again');
   if (container.mounted.store.get().searchStatus !== 'idle') problems.push('the search state is not idle');
   field.blur();
@@ -99,8 +105,8 @@ function offlineShell(container) {
   const problems = checkNoOverflow(container.querySelector('#banners'));
   const field = container.querySelector('#search input');
   if (!field.disabled) problems.push('the field is not disabled');
-  if (field.placeholder !== 'Connection required') problems.push('"Connection required" is not shown');
-  if (!/You’re offline/.test(container.querySelector('#banners').textContent)) problems.push('the offline banner is missing');
+  if (field.placeholder !== t('search.offline.title')) problems.push('"Connection required" is not shown');
+  if (!container.querySelector('#banners').textContent.includes(t('banners.offline.title'))) problems.push('the offline banner is missing');
   if (container.mounted.store.get().mode !== 'offline') problems.push('the mode is not offline');
   if (container.mounted.requests.length) problems.push(`requests made offline: ${container.mounted.requests.join()}`);
   return problems;
@@ -115,7 +121,7 @@ export default [
     },
     check(container) {
       const problems = offlineShell(container);
-      if (!container.querySelector('#offline').textContent.includes('No titles viewed on this device yet.')) problems.push('the empty list is not explained');
+      if (!container.querySelector('#offline').textContent.includes(t('search.offline.none'))) problems.push('the empty list is not explained');
       return problems;
     },
   },
@@ -128,8 +134,8 @@ export default [
     check(container) {
       const problems = [...offlineShell(container), ...checkNoOverflow(container.querySelector('#offline'))];
       const rows = [...container.querySelectorAll('.recent a')].map((row) => row.textContent);
-      if (!/Harbour Lights.*Netflix: 2 countries · data from 19 Nov 2026/.test(rows[0])) problems.push(`unexpected first row: ${rows[0]}`);
-      if (!/Netflix: not enough data · data from 18 Nov 2026/.test(rows[1])) problems.push(`unexpected second row: ${rows[1]}`);
+      if (!(rows[0].includes('Harbour Lights') && rows[0].includes(savedMeta('available.other', 19, 2)))) problems.push(`unexpected first row: ${rows[0]}`);
+      if (!rows[1].includes(savedMeta('insufficient', 18))) problems.push(`unexpected second row: ${rows[1]}`);
       const sources = container.querySelector('#offline > .source-line');
       if (!/JustWatch.*Movie of the Night/.test(sources?.textContent) || !sources.querySelector('a[href]')) problems.push('the attributions are missing');
       return problems;
@@ -146,10 +152,10 @@ export default [
     async check(container) {
       const problems = offlineShell(container);
       const text = container.querySelector('#title').textContent;
-      if (!text.includes('Harbour Lights') || !text.includes('19 Nov 2026')) problems.push('the saved title or its date is missing');
+      if (!text.includes('Harbour Lights') || !text.includes(dateOf(19))) problems.push('the saved title or its date is missing');
       if (container.querySelector('#title img')) problems.push('a picture is requested offline');
       const back = container.querySelector('#offline button');
-      if (back?.textContent !== 'Back to viewed titles') return [...problems, 'there is no way back to the list'];
+      if (back?.textContent !== t('search.offline.back')) return [...problems, 'there is no way back to the list'];
       back.click();
       await until(() => container.querySelector('#offline a'));
       if (container.querySelector('#title').textContent) problems.push('the title stays after going back');
@@ -168,7 +174,7 @@ export default [
     },
     check(container) {
       const problems = offlineShell(container);
-      if (!container.querySelector('#title').textContent.includes('This title is not saved on this device.')) problems.push('the missing title is not explained');
+      if (!container.querySelector('#title').textContent.includes(t('title.unsaved'))) problems.push('the missing title is not explained');
       return problems;
     },
   },
@@ -182,8 +188,8 @@ export default [
     check(container) {
       const problems = [];
       const field = container.querySelector('#search input');
-      if (field.disabled || field.placeholder !== 'Search') problems.push('the search is not enabled again');
-      if (/offline/i.test(container.querySelector('#banners').textContent)) problems.push('the offline banner stays');
+      if (field.disabled || field.placeholder !== t('search.placeholder')) problems.push('the search is not enabled again');
+      if (container.querySelector('#banners').textContent.includes(t('banners.offline.title'))) problems.push('the offline banner stays');
       if (container.querySelector('#offline').childElementCount) problems.push('the offline list stays');
       if (container.mounted.store.get().mode !== 'tmdbOnly') problems.push('the mode is not restored');
       return problems;
@@ -230,7 +236,7 @@ export default [
       type(container, 'ef');
       await until(() => signal);
       fail(new Error('cut'));
-      await until(() => /Search failed/.test(container.querySelector('#search').textContent));
+      await until(() => container.querySelector('#search').textContent.includes(t('search.error.title')));
       container.mounted.app.setOnline(false);
       container.mounted.app.setOnline(true);
       container.problems.push(...untouchedSearch(container));

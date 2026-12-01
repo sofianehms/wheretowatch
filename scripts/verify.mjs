@@ -256,7 +256,7 @@ async function checkTextZoom(route) {
 }
 
 try {
-  console.log(`verify: ${pages.length} page(s) x ${cfg.viewports.length} viewport(s) x ${cfg.schemes.length} theme(s)`);
+  console.log(`verify: ${pages.length} page(s) x ${cfg.viewports.length} viewport(s) x ${cfg.schemes.length} theme(s) x ${cfg.locales.length} locale(s)`);
   for (const { path: route } of pages) {
     for (const { preference, system, theme, scheme } of [
       { preference: null, system: 'light', theme: 'dark', scheme: 'dark' },
@@ -282,50 +282,59 @@ try {
       else ok(label);
     }
 
-    for (const vp of cfg.viewports) {
-      for (const scheme of cfg.schemes) {
-        const label = `${route} ${vp.name} ${scheme}`;
-        const ctx = await browser.newContext({
-          viewport: { width: vp.width, height: vp.height }, colorScheme: scheme === 'dark' ? 'light' : 'dark',
-          isMobile: !!vp.mobile, hasTouch: !!vp.mobile, deviceScaleFactor: vp.mobile ? 2 : 1,
-        });
-        const problems = new Set();
-        const report = (problem) => problems.add(problem);
-        ctx.on('request', (request) => checkOrigin(request.url(), report));
-        await prepareImageFixtures(ctx, route);
-        await prepareTheme(ctx, scheme);
-        const page = await ctx.newPage();
-        page.on('console', (m) => { if (m.type() === 'error') report(`console error: ${m.text()}`); });
-        page.on('pageerror', (e) => report(`page error: ${e.message}`));
-        page.on('requestfailed', (r) => { if (new URL(r.url()).origin === origin) report(`request failed: ${r.url()}`); });
-        const resp = await page.goto(origin + route, { waitUntil: 'networkidle' });
-        if (!resp || resp.status() >= 400) report(`HTTP ${resp ? resp.status() : 'none'}`);
-        if (isStatesPage(route)) await checkStates(page, report);
-        await checkTheme(page, scheme, scheme, report);
-        const name = `${route.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'index'}-${vp.name}-${scheme}.png`;
-        await page.screenshot({ path: path.join(shotsDir, name), fullPage: true });
-        await checkOverflow(page, vp.width, report);
-        // The states gallery stacks many independent screens on one page, so the same landmark names repeat
-        // across screens by construction: landmark uniqueness is checked screen by screen, in isolation, and
-        // every other rule, at every impact level, applies to the whole page as everywhere else.
-        const builder = new AxeBuilder({ page });
-        if (isStatesPage(route)) builder.disableRules(['landmark-unique']);
-        const axe = await builder.analyze();
-        for (const v of axe.violations) {
-          report(`axe ${v.impact}: ${v.id} (${v.nodes.length} node(s))`);
-        }
-        if (isStatesPage(route)) {
-          const screens = await page.locator('#scenarios > section').count();
-          for (let i = 1; i <= screens; i += 1) {
-            const isolated = await new AxeBuilder({ page }).include(`#scenarios > section:nth-child(${i})`).withRules(['landmark-unique']).analyze();
-            for (const v of isolated.violations) {
-              const name = await page.locator(`#scenarios > section:nth-child(${i}) > h2`).textContent();
-              report(`axe ${v.impact}: ${v.id} in "${name}" (${v.nodes.length} node(s))`);
+    for (const locale of cfg.locales) {
+      for (const vp of cfg.viewports) {
+        for (const scheme of cfg.schemes) {
+          const label = `${route} ${vp.name} ${scheme} ${locale}`;
+          const ctx = await browser.newContext({
+            viewport: { width: vp.width, height: vp.height }, colorScheme: scheme === 'dark' ? 'light' : 'dark',
+            isMobile: !!vp.mobile, hasTouch: !!vp.mobile, deviceScaleFactor: vp.mobile ? 2 : 1,
+          });
+          const problems = new Set();
+          const report = (problem) => problems.add(problem);
+          ctx.on('request', (request) => checkOrigin(request.url(), report));
+          await prepareImageFixtures(ctx, route);
+          await prepareTheme(ctx, scheme);
+          await ctx.addInitScript((language) => {
+            if (window === window.top) localStorage.setItem('wtw.lang', language);
+          }, locale);
+          const page = await ctx.newPage();
+          page.on('console', (m) => { if (m.type() === 'error') report(`console error: ${m.text()}`); });
+          page.on('pageerror', (e) => report(`page error: ${e.message}`));
+          page.on('requestfailed', (r) => { if (new URL(r.url()).origin === origin) report(`request failed: ${r.url()}`); });
+          const resp = await page.goto(origin + route, { waitUntil: 'networkidle' });
+          if (!resp || resp.status() >= 400) report(`HTTP ${resp ? resp.status() : 'none'}`);
+          if (isStatesPage(route)) await checkStates(page, report);
+          await checkTheme(page, scheme, scheme, report);
+          // The static fallback page has no language switch.
+          if (route !== '/404.html' && await page.locator('html').getAttribute('lang') !== locale) {
+            report(`expected document language ${locale}`);
+          }
+          const name = `${route.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'index'}-${vp.name}-${scheme}-${locale}.png`;
+          await page.screenshot({ path: path.join(shotsDir, name), fullPage: true });
+          await checkOverflow(page, vp.width, report);
+          // The states gallery stacks many independent screens on one page, so the same landmark names repeat
+          // across screens by construction: landmark uniqueness is checked screen by screen, in isolation, and
+          // every other rule, at every impact level, applies to the whole page as everywhere else.
+          const builder = new AxeBuilder({ page });
+          if (isStatesPage(route)) builder.disableRules(['landmark-unique']);
+          const axe = await builder.analyze();
+          for (const v of axe.violations) {
+            report(`axe ${v.impact}: ${v.id} (${v.nodes.length} node(s))`);
+          }
+          if (isStatesPage(route)) {
+            const screens = await page.locator('#scenarios > section').count();
+            for (let i = 1; i <= screens; i += 1) {
+              const isolated = await new AxeBuilder({ page }).include(`#scenarios > section:nth-child(${i})`).withRules(['landmark-unique']).analyze();
+              for (const v of isolated.violations) {
+                const name = await page.locator(`#scenarios > section:nth-child(${i}) > h2`).textContent();
+                report(`axe ${v.impact}: ${v.id} in "${name}" (${v.nodes.length} node(s))`);
+              }
             }
           }
+          await ctx.close();
+          problems.size ? problems.forEach((p) => fail(`${label}: ${p}`)) : ok(`${label} (theme, origin, axe, layout, console)`);
         }
-        await ctx.close();
-        problems.size ? problems.forEach((p) => fail(`${label}: ${p}`)) : ok(`${label} (theme, origin, axe, layout, console)`);
       }
     }
   }
