@@ -64,19 +64,24 @@ test('a browser set to fr-FR with no preference gets French dates and country na
 });
 
 test('French falls back to English key by key', (context) => {
+  const originalName = frCommon.name;
+  const originalAbout = frAbout.title;
+  const originalBack = frAbout.back;
   context.after(() => {
-    frCommon.name = 'wheretowatch';
-    delete frAbout.title;
+    frCommon.name = originalName;
+    frAbout.title = originalAbout;
+    frAbout.back = originalBack;
     setLocale('en');
   });
   frCommon.name = 'nom';
   frAbout.title = 'À propos';
-  const about = localized('about', { title: 'About', back: 'Back {n}' });
+  delete frAbout.back;
+  const about = localized('about', { title: 'About', back: 'Back {n}' }, { fr: frAbout });
   setLocale('fr');
   assert.equal(t('common.name'), 'nom');
   assert.equal(t('common.brand'), 'wheretowatch');
   assert.equal(t('search.label'), 'Rechercher');
-  assert.equal(t('title.loading'), 'Checking availability…');
+  assert.equal(t('title.loading'), 'Vérification de la disponibilité…');
   assert.equal(t('search.missing'), 'search.missing');
   assert.equal(about('title'), 'À propos');
   assert.equal(about('back', { n: 1 }), 'Back 1');

@@ -5,7 +5,6 @@ import verdict from './en/verdict.js';
 import settings from './en/settings.js';
 import banners from './en/banners.js';
 import install from './en/install.js';
-import frAbout from './fr/about.js';
 import frBanners from './fr/banners.js';
 import frCommon from './fr/common.js';
 import frCountry from './fr/country.js';
@@ -21,7 +20,7 @@ const locales = {
   en: { common, search, title, verdict, settings, banners, install },
   fr: {
     common: frCommon, search: frSearch, title: frTitle, verdict: frVerdict, settings: frSettings, banners: frBanners,
-    install: frInstall, about: frAbout, country: frCountry, diagnostics: frDiagnostics,
+    install: frInstall, country: frCountry, diagnostics: frDiagnostics,
   },
 };
 export const LOCALES = Object.freeze(Object.keys(locales));
@@ -78,10 +77,12 @@ export function t(key, params = {}) {
  * Translator of an area loaded with its screen: the caller brings the English dictionary.
  * @param {string} area
  * @param {Record<string, string>} english
+ * @param {Partial<Record<string, Record<string, string>>>} [translations]
  */
-export function localized(area, english) {
+export function localized(area, english, translations) {
   return (key, params = {}) => {
-    const text = (locale === defaultLocale ? undefined : own(locales[locale][area], key)) ?? own(english, key);
+    const dictionary = own(translations, locale) ?? locales[locale][area];
+    const text = (locale === defaultLocale ? undefined : own(dictionary, key)) ?? own(english, key);
     return text === undefined ? key : interpolate(text, params);
   };
 }
