@@ -1,19 +1,31 @@
-# 🎬 Where to Watch
+# 🎬 wheretowatch
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blueviolet)
 ![Language: JavaScript](https://img.shields.io/badge/Language-JavaScript-1d50de)
+![Cost: free](https://img.shields.io/badge/Cost-free-2ea44f)
 ![CI: GitHub Actions](https://img.shields.io/badge/CI-GitHub%20Actions-fa8925)
 
 <br/>
 
-Find where a movie or series is listed for streaming in your country and abroad. Where to Watch is a static web app that you can install on your iPhone or host on your own GitHub Pages site.
+### Not on your Netflix? Find where it is.
+
+You hear about a great movie or series, open your streaming app and it is not there. Is it a catalog in another country? Another service? **wheretowatch** answers in one search: type a title and see which services offer it, in which countries, with which audio languages and subtitles.
+
+**🌐 Try it now: [sofianehms.github.io/wheretowatch](https://sofianehms.github.io/wheretowatch/)**
+
+```text
+You     › Harbour Lights (a fictional title, as on the demo page)
+Result  › Not found on Netflix in your country.
+          Available on Netflix in France. Audio: English, French · Subtitles: French.
+You     › Switch the VPN to France, press play. ✅
+```
 
 <br/>
 
 ## 📋 Summary
 
 * [📋 Summary](#-summary)
-* [✨ Features](#-features)
+* [✨ Why wheretowatch](#-why-wheretowatch)
 * [📸 Screenshots](#-screenshots)
 * [🚀 Use it](#-use-it)
 * [🏠 Host your own](#-host-your-own)
@@ -27,12 +39,28 @@ Find where a movie or series is listed for streaming in your country and abroad.
 
 <br/>
 
-## ✨ Features
+## ✨ Why wheretowatch
 
-* 🔎 Search for movies and series by title.
-* 🌍 Check a streaming service across covered countries, with your country shown first.
-* 📺 Switch to **All services** to see subscription, free, rental and purchase offers in your country.
-* 📱 Add the app to your Home Screen and revisit cached results offline.
+Everyone knows the problem: a title is missing from *your* catalog and you waste ten minutes checking service after service. Catalogs change from one country to the next, so the answer is often "not here, but available elsewhere".
+
+* ⚡ **One search, the whole answer.** Type a title and get a clear verdict, with your country first.
+* 🌍 **Countries side by side.** See every covered country that offers the title on a service, so you know where to look.
+* 🗣️ **Languages included.** Tap a country to see the audio languages and subtitles on offer.
+* 📺 **Every kind of offer.** Switch to **All services** to see subscription, free, rental and purchase options in your country.
+* 🧭 **It fits your routine.** Already use a VPN, or travel? Check the country, switch your VPN to it and you are watching. No new habit to learn.
+* 📱 **Always one tap away.** Add it to your iPhone Home Screen, or build a Shortcut that opens a search for any title. Cached results still work offline.
+* 🆓 **Free and private.** No account, no cookies, no analytics. Your keys and history stay in your browser.
+* 🌗 **Pleasant to use.** Dark and light themes, English and French, built for a phone first.
+
+```mermaid
+flowchart LR
+    A[You hear about a title] --> B[Search it on wheretowatch]
+    B --> C{Available in your country?}
+    C -- yes --> D[Open your service and watch]
+    C -- no --> E[See which countries have it]
+    E --> F[Switch your VPN to that country]
+    F --> D
+```
 
 <br/>
 
@@ -49,27 +77,27 @@ The same availability result at 390 px and 1280 px in dark mode, using fictional
 
 ## 🚀 Use it
 
-1. Open the project owner's instance at `<your-pages-url>` once it is published, or use your own deployment URL.
-2. In **Settings → API keys**, add your TMDB **API Read Access Token**. See [Create your API keys](#create-your-api-keys) for setup.
-3. Pick your country, search for a movie or series, then select a result and a streaming service.
+1. Open **[sofianehms.github.io/wheretowatch](https://sofianehms.github.io/wheretowatch/)**, or your own deployment URL.
+2. In **Settings → API keys**, add your free TMDB **API Read Access Token**. It takes about two minutes, see [Create your API keys](#create-your-api-keys). A second key is optional and adds cross-checking between two sources.
+3. Pick your country, search for a movie or series, then select a result and a streaming service. Your keys stay in your browser, so you only enter them once.
 
 The interface is available in English and French. It follows your browser language by default. Choose **Settings → Language** to switch between English and French.
 
 ### Install on iPhone
 
-1. Open the instance in Safari and tap **Share → Add to Home Screen**.
+1. Open [the app](https://sofianehms.github.io/wheretowatch/) in Safari and tap **Share → Add to Home Screen**.
 2. Keep **Open as Web App** enabled and tap **Add**.
 3. Open the new Home Screen icon and enter your keys in **Settings** again. The installed web app has its own storage.
 
 ### Create an iPhone shortcut
 
-1. In **Shortcuts**, create a shortcut named **Where to Watch**.
+1. In **Shortcuts**, create a shortcut named **wheretowatch**.
 2. Add **Ask for Input**, choose **Text** and use **Movie or series title?** as the prompt.
 3. Add **URL Encode** and pass it the text from **Ask for Input**.
-4. Add a **Text** action with `<your-pages-url>/?q=` followed immediately by the **URL Encode** result. Use the full URL, including the repository path, with one slash before the question mark.
+4. Add a **Text** action with `https://sofianehms.github.io/wheretowatch/?q=` followed immediately by the **URL Encode** result. On your own deployment, use its full URL, including the repository path, with one slash before the question mark.
 5. Add **Open URLs** and pass it the output from **Text**. Run the shortcut, enter a title and choose from the search suggestions.
 
-Use the copy-and-paste recipe if you want to search in the installed app. Keep **Ask for Input** and replace the other actions with **Copy to Clipboard** using the original input. After running the shortcut, open Where to Watch from your Home Screen and paste into the search field. The **Open URLs** recipe can open Safari, where you may need to enter your keys separately.
+Use the copy-and-paste recipe if you want to search in the installed app. Keep **Ask for Input** and replace the other actions with **Copy to Clipboard** using the original input. After running the shortcut, open wheretowatch from your Home Screen and paste into the search field. The **Open URLs** recipe can open Safari, where you may need to enter your keys separately.
 
 <br/>
 
@@ -91,7 +119,7 @@ Use the copy-and-paste recipe if you want to search in the installed app. Keep *
 
 Adapt this sample to describe your actual use when a provider asks about the application:
 
-> Where to Watch is my personal, free, open-source, non-commercial project for finding where movies and series are listed for streaming. It displays availability to people who search for a title. The browser calls the provider's API with the user's own key. Repository: https://github.com/YOUR-ACCOUNT/YOUR-FORK
+> wheretowatch is my personal, free, open-source, non-commercial project for finding where movies and series are listed for streaming. It displays availability to people who search for a title. The browser calls the provider's API with the user's own key. Repository: https://github.com/YOUR-ACCOUNT/YOUR-FORK
 
 Replace the sample URL with your real repository URL. Review each provider's terms before requesting a key or hosting an instance.
 
@@ -102,7 +130,7 @@ Replace the sample URL with your real repository URL. Review each provider's ter
 * Coverage varies by title, service, country and source. Series results describe the whole series and can miss season-level differences.
 * **Available** means at least one source reports an offer. In a service’s country list, **Confirmed** means both sources list that service in the same country. Offer types can differ, so check each source to see whether it lists a subscription, rental or another offer type. The app flags single-source rows and disagreements where applicable.
 * **Not found** means the sources report offers for the title but found none for the selected service in the covered countries. **Not enough data** means the app cannot draw a conclusion. An unrecognized title, an uncovered country or an API error can leave gaps.
-* Check the source and retrieval date, especially when using saved results. Country counts are withheld when coverage is unknown. Playback depends on your location and the service's terms. Verify the current offer with the streaming service before subscribing or paying.
+* Check the source and retrieval date, especially when using saved results. Country counts are withheld when coverage is unknown. Playback depends on your location and the service's terms. Verify the current offer with the streaming service before subscribing or paying. Some services restrict VPN use in their terms: check them before relying on one.
 
 <br/>
 
