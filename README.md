@@ -1,4 +1,4 @@
-# 🎬 Where to Watch
+# 🎬 wheretowatch
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blueviolet)
 ![Language: JavaScript](https://img.shields.io/badge/Language-JavaScript-1d50de)
@@ -6,7 +6,7 @@
 
 <br/>
 
-Find where a movie or series is listed for streaming in your country and abroad. Where to Watch is a static web app that you can install on your iPhone or host on your own GitHub Pages site.
+Find where a movie or series is listed for streaming in your country and abroad. wheretowatch is a static web app that you can install on your iPhone or host on your own GitHub Pages site.
 
 <br/>
 
@@ -63,13 +63,13 @@ The interface is available in English and French. It follows your browser langua
 
 ### Create an iPhone shortcut
 
-1. In **Shortcuts**, create a shortcut named **Where to Watch**.
+1. In **Shortcuts**, create a shortcut named **wheretowatch**.
 2. Add **Ask for Input**, choose **Text** and use **Movie or series title?** as the prompt.
 3. Add **URL Encode** and pass it the text from **Ask for Input**.
 4. Add a **Text** action with `<your-pages-url>/?q=` followed immediately by the **URL Encode** result. Use the full URL, including the repository path, with one slash before the question mark.
 5. Add **Open URLs** and pass it the output from **Text**. Run the shortcut, enter a title and choose from the search suggestions.
 
-Use the copy-and-paste recipe if you want to search in the installed app. Keep **Ask for Input** and replace the other actions with **Copy to Clipboard** using the original input. After running the shortcut, open Where to Watch from your Home Screen and paste into the search field. The **Open URLs** recipe can open Safari, where you may need to enter your keys separately.
+Use the copy-and-paste recipe if you want to search in the installed app. Keep **Ask for Input** and replace the other actions with **Copy to Clipboard** using the original input. After running the shortcut, open wheretowatch from your Home Screen and paste into the search field. The **Open URLs** recipe can open Safari, where you may need to enter your keys separately.
 
 <br/>
 
@@ -91,7 +91,7 @@ Use the copy-and-paste recipe if you want to search in the installed app. Keep *
 
 Adapt this sample to describe your actual use when a provider asks about the application:
 
-> Where to Watch is my personal, free, open-source, non-commercial project for finding where movies and series are listed for streaming. It displays availability to people who search for a title. The browser calls the provider's API with the user's own key. Repository: https://github.com/YOUR-ACCOUNT/YOUR-FORK
+> wheretowatch is my personal, free, open-source, non-commercial project for finding where movies and series are listed for streaming. It displays availability to people who search for a title. The browser calls the provider's API with the user's own key. Repository: https://github.com/YOUR-ACCOUNT/YOUR-FORK
 
 Replace the sample URL with your real repository URL. Review each provider's terms before requesting a key or hosting an instance.
 

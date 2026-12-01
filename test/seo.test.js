@@ -36,6 +36,11 @@ test('the displayed name is "wheretowatch" everywhere (D-08)', () => {
   assert.match(index, /<title[^>]*>wheretowatch<\/title>/);
 });
 
+test('the README heading uses the displayed name (D-08)', () => {
+  assert.match(readFileSync('README.md', 'utf8'), /^# \S+ wheretowatch$/m);
+  assert.doesNotMatch(readFileSync('README.md', 'utf8'), /Where to Watch/);
+});
+
 test('index.html carries relative share tags and no absolute URL', () => {
   assert.match(index, /<link rel="canonical" href="\.\/">/);
   assert.equal(content(meta(index, 'og:url')), './');
