@@ -639,7 +639,13 @@ const scenarios = [
       const opened = openLanguages(container, 'ca');
       const text = opened.panel?.textContent ?? '';
       const problems = [...opened.problems];
-      if (!text.includes(t('title.langs.none')) || !['en', 'fr'].every((code) => text.includes(languageName(code)))) problems.push('subtitles without audio are not shown');
+      const lists = new Map([...opened.panel?.querySelectorAll('.langs__list > div') ?? []].map((group) => [
+        group.querySelector('dt').textContent, [...group.querySelectorAll('dd li')].map((node) => node.textContent),
+      ]));
+      if (lists.get(t('title.langs.audio'))?.join() !== t('title.langs.none')) problems.push('the audio list should be empty');
+      if (lists.get(t('title.langs.subtitle'))?.join() !== ['en', 'fr'].map(languageName).sort(compareText).join()) {
+        problems.push('the subtitle list should contain English and French');
+      }
       if (text.includes(t('title.langs.sdhNote'))) problems.push('an SDH note shows without SDH subtitles');
       problems.push(...closeLanguages(opened, 'Canada'));
       return problems;

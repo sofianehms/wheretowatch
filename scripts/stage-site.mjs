@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { rootRelative } from './serve.mjs';
 
 const required = ['index.html', 'manifest.webmanifest', 'sw.js', 'src/', 'design/'];
 const optional = ['about.html', '404.html', 'robots.txt', 'icon.svg', 'icons/', 'assets/'];
@@ -62,6 +63,7 @@ function rewriteHtml(file, base, defaultImage) {
       .map(([key, [attribute, value]]) => `  ${formatTag(key, attribute, value)}\n`).join('');
     html = html.replace(/<\/head>/i, (closingTag) => missing + closingTag);
   }
+  if (file === '404.html') html = rootRelative(html, base.pathname.slice(0, -1));
   fs.writeFileSync(destination, html);
 }
 

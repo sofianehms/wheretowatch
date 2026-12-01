@@ -9,6 +9,8 @@ import lighthouse from 'lighthouse';
 import * as chromeLauncher from 'chrome-launcher';
 import { startServer } from './serve.mjs';
 import { checkPwa, checkUpdate } from './check-pwa.mjs';
+import enNotFound from '../src/i18n/en/not-found.js';
+import frNotFound from '../src/i18n/fr/not-found.js';
 import movieDetails from '../test/fixtures/tmdb/movie-details.js';
 
 const startedAt = performance.now();
@@ -306,9 +308,21 @@ try {
           if (!resp || resp.status() >= 400) report(`HTTP ${resp ? resp.status() : 'none'}`);
           if (isStatesPage(route)) await checkStates(page, report);
           await checkTheme(page, scheme, scheme, report);
-          // The static fallback page has no language switch.
-          if (route !== '/404.html' && await page.locator('html').getAttribute('lang') !== locale) {
+          if (await page.locator('html').getAttribute('lang') !== locale) {
             report(`expected document language ${locale}`);
+          }
+          if (route === '/404.html') {
+            const copy = { en: enNotFound, fr: frNotFound }[locale];
+            for (const [selector, key] of [
+              ['title', 'title'], ['main h1', 'heading'], ['main p', 'message'], ['main a', 'back'],
+            ]) {
+              if (await page.locator(selector).textContent() !== copy[key]) {
+                report(`expected localized 404 ${key}`);
+              }
+            }
+            if (await page.locator('meta[name="description"]').getAttribute('content') !== copy.description) {
+              report('expected localized 404 description');
+            }
           }
           const name = `${route.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'index'}-${vp.name}-${scheme}-${locale}.png`;
           await page.screenshot({ path: path.join(shotsDir, name), fullPage: true });

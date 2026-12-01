@@ -65,7 +65,7 @@ test('robots.txt allows everything', () => {
 });
 
 test('the 404 page links home, shares the CSP, the theme script and the stylesheets', () => {
-  assert.match(notFound, /<a class="btn btn--primary" href="\.\/">/);
+  assert.match(notFound, /<a class="btn btn--primary" href="\.\/"[^>]*>/);
   assert.match(notFound, /<script src="src\/theme-boot\.js"><\/script>/);
   const csp = (html) => html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)[1];
   assert.equal(csp(notFound), csp(index));
@@ -89,7 +89,7 @@ for (const prefix of ['', '/wheretowatch']) {
         const res = await fetch(url);
         assert.equal(res.status, 404, url);
         const html = await res.text();
-        assert.match(html, /<h1>Page not found<\/h1>/);
+        assert.match(html, /<h1[^>]*>Page not found<\/h1>/);
         const links = [...html.matchAll(/\b(?:href|src)="([^"#][^"]*)"/g)].map((m) => new URL(m[1], url));
         const home = new URL(html.match(/<a class="btn btn--primary" href="([^"]*)"/)[1], url);
         assert.equal(home.href, `${origin}${prefix}/`);
