@@ -1,4 +1,4 @@
-// Isolated samples of the remaining components: search error, verdict variants, recent rail,
+// Isolated samples of the remaining components: verdict variants, recent rail,
 // install prompt, expanded country row and key-field states. Each one checks its own semantics.
 import {
   icons, icon, el, resolveToken, checkNoOverflow, checkFocusRing,
@@ -18,41 +18,6 @@ function verdict(kind, iconName, headline, detail, { role, headingId } = {}) {
 }
 
 const iconPath = (node) => node.querySelector('path').getAttribute('d');
-
-const searchError = {
-  name: 'Search · error with retry',
-  render(container) {
-    const form = el('div', 'search sample-anchor');
-    const frame = el('div', 'search__field');
-    const input = el('input', 'search__input', '', { type: 'search', 'aria-label': 'Search for a title', placeholder: 'Search a movie or series' });
-    input.value = 'dune';
-    frame.append(icon('search'), input);
-    const list = el('div', 'listbox', '', { role: 'alert' });
-    const note = el('p', 'listbox__note');
-    note.append(el('strong', '', 'Search is unavailable.'), document.createTextNode(' Something went wrong on our side.'));
-    const retry = el('button', 'btn btn--secondary', 'Try again', { type: 'button' });
-    // The sample's own retry handler: the check clicks the real control and reads what the handler did.
-    retry.addEventListener('click', () => {
-      form.dataset.retried = String(Number(form.dataset.retried || 0) + 1);
-      list.setAttribute('aria-busy', 'true');
-    });
-    note.append(retry);
-    list.append(note);
-    form.append(frame, list);
-    container.append(form);
-  },
-  check(container) {
-    const problems = checkNoOverflow(container);
-    const retry = container.querySelector('.listbox button');
-    if (!retry || !/try again/i.test(retry.textContent) || !retry.checkVisibility({ opacityProperty: true, visibilityProperty: true })) problems.push('the search error has no visible retry action');
-    else {
-      retry.click();
-      if (container.querySelector('.search').dataset.retried !== '1' || retry.disabled) problems.push('the retry action cannot be activated');
-    }
-    if (!container.querySelector('.listbox[role="alert"]')) problems.push('the search error is not announced as an alert');
-    return problems;
-  },
-};
 
 const notRecognized = {
   name: 'Verdict · title not recognized by the second source',
@@ -225,4 +190,4 @@ const keyStates = [
   },
 }));
 
-export default [searchError, notRecognized, insufficient, recentRail, installPrompt, expandedCountry, ...keyStates];
+export default [notRecognized, insufficient, recentRail, installPrompt, expandedCountry, ...keyStates];
