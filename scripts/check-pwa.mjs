@@ -182,6 +182,53 @@ export async function checkUpdate({ browser, root, shotsDir }) {
     expect(state.caches.join() === next, `caches after the update: ${state.caches.join()}, expected ${next}`);
     expect(!state.waiting && state.controlled, 'the new version is not the active one');
     expect(await banner.count() === 0, 'the banner is still shown after the update');
+
+    // Without Web Locks a tab only knows its own edits: the other tab activates the update, this one holds back.
+    served = worker.replace(current, `${next}1`);
+    const solo = await browser.newContext({ viewport, isMobile: true, hasTouch: true });
+    try {
+      await solo.addInitScript(() => {
+        localStorage.setItem('wtw.key.tmdb', 'fixture-placeholder');
+        Object.defineProperty(Navigator.prototype, 'locks', { value: undefined, configurable: true });
+      });
+      await solo.route(`${api}3/**`, (route) => route.fulfill({ json: {} }));
+      const tabA = await solo.newPage();
+      const tabB = await solo.newPage();
+      for (const tab of [tabA, tabB]) {
+        tab.on('pageerror', (error) => problems.add(`page error: ${error.message}`));
+        await tab.goto(`${origin}/`);
+        await workerActivated(tab);
+        await tab.reload();
+      }
+      expect(await tabA.evaluate(() => navigator.locks === undefined), 'Web Locks are still available');
+      let loadsA = 0;
+      tabA.on('load', () => { loadsA += 1; });
+      served = worker.replace(current, `${next}2`);
+      await tabB.bringToFront();
+      await tabB.reload();
+      const bannerB = tabB.locator('#update .banner', { hasText: 'A new version is available' });
+      await bannerB.waitFor();
+      await tabA.bringToFront();
+      await tabA.getByRole('button', { name: 'Settings' }).click();
+      const draft = tabA.locator('#settings input[type="password"]').nth(1);
+      await draft.fill('draft');
+      loadsA = 0;
+      await tabB.bringToFront();
+      const reloadedB = tabB.waitForEvent('load');
+      await bannerB.getByRole('button', { name: 'Reload' }).click();
+      await reloadedB;
+      await tabA.locator('#update .banner', { hasText: 'unsaved changes' }).waitFor();
+      await tabA.waitForTimeout(500);
+      expect(loadsA === 0, 'a tab reloaded over its draft without Web Locks');
+      expect(await draft.inputValue() === 'draft', 'the draft was lost without Web Locks');
+      const reloadedA = tabA.waitForEvent('load');
+      await tabA.getByRole('button', { name: 'Back to search' }).click();
+      await reloadedA;
+      await tabA.waitForTimeout(1500);
+      expect(loadsA === 1, `${loadsA} reloads after the draft was dropped, expected 1`);
+    } finally {
+      await solo.close();
+    }
   } catch (error) {
     problems.add(error.message);
   } finally {
