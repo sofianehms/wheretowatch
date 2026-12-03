@@ -39,6 +39,7 @@ const fail = (msg) => { failures.push(msg); console.log(`  FAIL ${msg}`); };
 const ok = (msg) => console.log(`  ok   ${msg}`);
 
 const statesPath = '/test/states.html';
+const componentStates = `${statesPath}?view=components`;
 const isStatesPage = (route) => route.split('?')[0] === statesPath;
 const server = await startServer(cfg.root);
 const origin = `http://127.0.0.1:${server.address().port}`;
@@ -231,8 +232,9 @@ async function checkTitleLaunch() {
 
 async function checkTextZoom(route) {
   const width = 390;
-  const label = `${route} 200% text zoom at ${width}px`;
-  const ctx = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+  const height = route === componentStates ? 320 : 844;
+  const label = `${route} 200% text zoom at ${width} × ${height}px`;
+  const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
   const problems = new Set();
   const report = (problem) => problems.add(problem);
   try {
@@ -249,12 +251,15 @@ async function checkTextZoom(route) {
     const page = await ctx.newPage();
     await page.goto(origin + route, { waitUntil: 'networkidle' });
     if (isStatesPage(route)) await checkStates(page, report);
+    if (route === componentStates) {
+      (await page.evaluate(() => window.statesRunZoomChecks())).forEach(report);
+    }
     await checkOverflow(page, width, report);
   } finally {
     await ctx.close();
   }
   if (problems.size) problems.forEach((problem) => fail(`${label}: ${problem}`));
-  else ok(`${label} (no horizontal scroll)`);
+  else ok(`${label} (no horizontal scroll${route === componentStates ? ', both dialog actions reachable' : ''})`);
 }
 
 try {
@@ -324,6 +329,13 @@ try {
               report('expected localized 404 description');
             }
           }
+          if (route === componentStates) {
+            // Keyboard checks clear the production field. Capture a fresh render of the specimens.
+            await page.addInitScript(() => { window.statesCapture = true; });
+            await page.reload({ waitUntil: 'networkidle' });
+            await checkStates(page, report);
+            (await page.evaluate(() => window.statesRunCaptureChecks())).forEach(report);
+          }
           const name = `${route.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'index'}-${vp.name}-${scheme}-${locale}.png`;
           await page.screenshot({ path: path.join(shotsDir, name), fullPage: true });
           await checkOverflow(page, vp.width, report);
@@ -356,7 +368,7 @@ try {
   await checkSubpath();
   await checkTitleLaunch();
   await checkTextZoom('/');
-  await checkTextZoom(pages.find((page) => isStatesPage(page.path)).path);
+  await checkTextZoom(componentStates);
 
   const chrome = await chromeLauncher.launch({ chromePath, envVars: chromeEnv, chromeFlags: ['--headless=new', '--disable-gpu', ...sandboxArgs] });
   try {

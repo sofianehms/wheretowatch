@@ -1,4 +1,4 @@
-import { applyLocale, chooseLocale, getLocale, loadLocale } from '../src/i18n/strings.js';
+import { applyLocale, chooseLocale, getLocale, loadLocale, setLocale } from '../src/i18n/strings.js';
 import { installStateRules } from './states-sim.js';
 import { isUnderTapSize, minimumTargetSize } from './states/kit.js';
 
@@ -33,9 +33,12 @@ function checkTargets(container) {
 
 // Steps the verify runner replays with trusted key presses (see scripts/verify.mjs).
 const keySteps = [];
+const zoomChecks = [];
+const captureChecks = [];
 
 async function renderView() {
   const view = new URLSearchParams(location.search).get('view');
+  const capture = window.statesCapture === true;
   if (!view || !/^[a-z][a-z0-9-]*$/.test(view)) return ['Choose a valid states view.'];
 
   const locale = chooseLocale(localStorage.getItem('wtw.lang'), navigator.languages);
@@ -59,7 +62,10 @@ async function renderView() {
     heading.textContent = scenario.name;
     heading.lang = 'en';
     const container = document.createElement('div');
-    if (view === 'components') container.lang = 'en';
+    if (view === 'components') {
+      container.lang = 'en';
+      setLocale('en');
+    }
     section.append(heading, container);
     list.append(section);
     try {
@@ -74,9 +80,13 @@ async function renderView() {
 
   await document.fonts.ready;
   for (const { scenario, container } of rendered) {
+    if (scenario.captureCheck) captureChecks.push({ scenario, container, method: 'captureCheck' });
+    if (capture) continue;
+    if (scenario.zoomCheck) zoomChecks.push({ scenario, container, method: 'zoomCheck' });
     if (scenario.realKeys) keySteps.push(...scenario.realKeys.map((step) => ({ ...step, container })));
     problems.push(...checkTargets(container).map((problem) => `${scenario.name}: ${problem}`));
     try {
+      if (view === 'components') setLocale('en');
       const issues = await scenario.check?.(container) ?? [];
       problems.push(...issues.map((problem) => `${scenario.name}: ${problem}`));
     } catch (error) {
@@ -108,4 +118,21 @@ window.statesRunKeyStep = async (index, phase) => {
   if (phase === 'before') return step.before?.(step.container) ?? [];
   return step.after(step.container);
 };
+
+async function runChecks(checks) {
+  const problems = [];
+  for (const { scenario, container, method } of checks) {
+    try {
+      const issues = await scenario[method](container);
+      problems.push(...issues.map((problem) => `${scenario.name}: ${problem}`));
+    } catch (error) {
+      problems.push(`${scenario.name}: ${error.message}`);
+    }
+  }
+  return problems;
+}
+
+window.statesRunCaptureChecks = () => runChecks(captureChecks);
+window.statesRunZoomChecks = () => zoomChecks.length
+  ? runChecks(zoomChecks) : ['the short zoom viewport has no open-dialog check'];
 window.statesReady = renderView().catch((error) => [error.message]);
