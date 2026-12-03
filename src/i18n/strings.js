@@ -12,11 +12,30 @@ const dateLocales = { en: 'en-GB', fr: 'fr-FR' };
 
 let locale = defaultLocale;
 
+/**
+ * One download at a time; after a failure the next call starts a new attempt. The browser keeps a failed module
+ * for the life of the page, so every retry asks for a distinct URL.
+ * @param {(attempt: number) => Promise<{default: object}>} importer
+ * @param {(dictionary: object) => void} store
+ */
+export function createDictionaryLoader(importer, store) {
+  let attempt = 0;
+  let pending;
+  return () => (pending ??= importer(attempt).then(({ default: dictionary }) => store(dictionary), (error) => {
+    attempt += 1;
+    pending = undefined;
+    throw error;
+  }));
+}
+
+const loadFrench = createDictionaryLoader(
+  (attempt) => (attempt ? import(`./fr-shell.js?retry=${attempt}`) : import('./fr-shell.js')),
+  (dictionary) => { locales.fr = dictionary; },
+);
+
 /** Load a missing dictionary before activating it. Loaded locales can be selected synchronously. */
 export function loadLocale(requestedLocale) {
-  if (requestedLocale === 'fr' && !locales.fr) {
-    return import('./fr-shell.js').then(({ default: dictionary }) => { locales.fr = dictionary; });
-  }
+  if (requestedLocale === 'fr' && !locales.fr) return loadFrench();
 }
 
 /** Resolve a startup preference, falling back to English if its dictionary cannot be fetched. */

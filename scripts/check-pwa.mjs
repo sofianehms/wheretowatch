@@ -97,6 +97,30 @@ export async function checkPwa({ browser, origin, shotsDir }) {
   } finally {
     await ctx.close();
   }
+
+  // A failed first download of the French dictionary must not block the next attempt on the same page.
+  const retryCtx = await browser.newContext({ viewport, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  try {
+    let frenchRequests = 0;
+    await retryCtx.route('**/src/i18n/fr-shell.js*', (route) => (frenchRequests++ === 0 ? route.abort() : route.continue()));
+    await retryCtx.route(`${api}3/**`, (route) => route.fulfill({ json: {} }));
+    const page = await retryCtx.newPage();
+    page.on('pageerror', (error) => problems.add(`page error: ${error.message}`));
+    await page.goto(`${origin}/`);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    // `click`, not `check`: the app puts English back as soon as the download fails.
+    await page.getByRole('radio', { name: 'French' }).click();
+    await page.getByText('Couldn’t load this language').waitFor();
+    expect(await page.getByRole('radio', { name: 'English' }).isChecked(), 'English is not selected again after the failure');
+    await page.getByRole('radio', { name: 'French' }).click();
+    await page.getByRole('heading', { name: 'Réglages' }).waitFor();
+    expect(frenchRequests === 2, `French dictionary requests: ${frenchRequests}, expected 2`);
+    expect(await page.locator('html').getAttribute('lang') === 'fr', 'the retried language switch did not declare French');
+  } catch (error) {
+    problems.add(`French retry: ${error.message}`);
+  } finally {
+    await retryCtx.close();
+  }
   return [...problems];
 }
 
