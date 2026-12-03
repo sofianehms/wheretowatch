@@ -5,7 +5,7 @@
 ![Cost: free](https://img.shields.io/badge/Cost-free-2ea44f)
 ![CI: GitHub Actions](https://img.shields.io/badge/CI-GitHub%20Actions-fa8925)
 
-<br/>
+
 
 ### Not on your Netflix? Find where it is.
 
