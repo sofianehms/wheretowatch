@@ -17,7 +17,8 @@ for (const [file, html] of [['index.html', index], ['404.html', notFound], ['abo
     const title = html.match(/<title\b[^>]*>([^<]*)<\/title>/)[1];
     assert.ok(title.length > 0 && title.length <= 60, `title length ${title.length}`);
     assert.match(html, /<html\b[^>]*\blang="en"/);
-    assert.ok(content(meta(html, 'description')).length <= 160);
+    const description = content(meta(html, 'description'))?.trim();
+    assert.ok(description && description.length <= 160, `description length ${description?.length}`);
   });
 }
 
@@ -34,6 +35,11 @@ test('the displayed name is "wheretowatch" everywhere (D-08)', () => {
   assert.match(strings, /name: 'wheretowatch'/);
   assert.match(strings, /brand: 'wheretowatch'/);
   assert.match(index, /<title[^>]*>wheretowatch<\/title>/);
+});
+
+test('the README heading uses the displayed name (D-08)', () => {
+  const heading = readFileSync('README.md', 'utf8').split('\n').find((line) => /^# /.test(line));
+  assert.match(heading, /^# (?:\S+ )?wheretowatch$/);
 });
 
 test('index.html carries relative share tags and no absolute URL', () => {
