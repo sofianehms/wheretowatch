@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { setLocale, t } from '../src/i18n/strings.js';
+import { loadLocale, setLocale, t } from '../src/i18n/strings.js';
 
 // Texts and URL fixed by the attribution requirements, compared character by character.
 const TMDB = 'This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.';
@@ -21,6 +21,8 @@ for (const locale of ['en', 'fr']) {
     assert.equal(t('common.attribution.viewTmdb'), 'View on TMDB');
   });
 }
+
+await loadLocale('fr');
 
 test('no JustWatch or TMDB logo is shipped or rendered as an image', () => {
   const renderer = readFileSync('src/render/attribution.js', 'utf8');

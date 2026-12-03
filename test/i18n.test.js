@@ -5,11 +5,13 @@ import { join } from 'node:path';
 import { parse } from 'acorn';
 
 import {
-  applyLocale, applyStaticStrings, chooseLocale, compareText, countryName, formatDate, getLocale, languageName, localized, setLocale, t,
+  applyLocale, applyStaticStrings, chooseLocale, compareText, countryName, formatDate, getLocale, languageName, localized, loadLocale, setLocale, t,
 } from '../src/i18n/strings.js';
 import frAbout from '../src/i18n/fr/about.js';
 import frCommon from '../src/i18n/fr/common.js';
 import { createSettings } from '../src/settings/keys.js';
+
+await loadLocale('fr');
 
 test('translations interpolate named parameters and preserve missing placeholders', () => {
   assert.equal(t('search.none.title', { q: '$& {other}' }), 'No movie or series matches “$& {other}”.');

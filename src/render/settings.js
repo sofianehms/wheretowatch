@@ -1,6 +1,6 @@
 import { clearErrors } from '../api/diagnostics.js';
 import { DEFAULT_QUOTA_CONFIG } from '../api/quota.js';
-import { formatNumber, formatResetDate, getLocale, LOCALES, t } from '../i18n/strings.js';
+import { formatNumber, formatResetDate, getLocale, loadLocale, LOCALES, t } from '../i18n/strings.js';
 import { applyTheme, THEMES } from '../theme.js';
 import { el, externalLink, icon, richText, uniqueId } from './dom.js';
 
@@ -411,7 +411,26 @@ export function renderSettings({ settings, checkKey, quotaLimit, quotaStatus, ca
     const label = el('label');
     const radio = el('input', '', '', { type: 'radio', name: languageName, value });
     radio.checked = getLocale() === value;
-    radio.addEventListener('change', () => {
+    radio.addEventListener('change', async () => {
+      const loading = loadLocale(value);
+      if (loading) {
+        try {
+          await loading;
+        } catch {
+          if (radio.isConnected && radio.checked) {
+            languageGroup.querySelector(`input[value="${getLocale()}"]`).checked = true;
+            languageNote.replaceChildren(icon('alert', 'sm'), t('settings.language.loadError'));
+            languageNote.hidden = false;
+          }
+          return;
+        }
+        // The user may leave Settings or pick another language while the request is pending.
+        if (!radio.isConnected || !radio.checked) return;
+        if (languageGroup.disabled) {
+          languageGroup.querySelector(`input[value="${getLocale()}"]`).checked = true;
+          return;
+        }
+      }
       try {
         settings.setPref('lang', value);
         unsavedLanguage = false;

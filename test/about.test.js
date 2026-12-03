@@ -4,7 +4,7 @@ import test from 'node:test';
 
 import { createCache } from '../src/api/cache.js';
 import { createQuota } from '../src/api/quota.js';
-import { setLocale } from '../src/i18n/strings.js';
+import { loadLocale, setLocale } from '../src/i18n/strings.js';
 import { renderAbout, STORED_ITEMS } from '../src/render/about.js';
 import { renderFooter } from '../src/render/attribution.js';
 import { renderClearDialog } from '../src/render/settings.js';
@@ -47,6 +47,8 @@ function memoryStorage() {
 }
 
 const listed = (name) => STORED_ITEMS.some((item) => (item.endsWith('*') ? name.startsWith(item.slice(0, -1)) : item === name));
+
+await loadLocale('fr');
 
 test('the page carries the three attributions word for word, with the Movie of the Night link', () => {
   const { nodes, text } = render();

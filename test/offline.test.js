@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TTL_BY_KIND } from '../src/api/cache.js';
 import { compose } from '../src/compose.js';
-import { getLocale, setLocale } from '../src/i18n/strings.js';
+import { getLocale, loadLocale, setLocale } from '../src/i18n/strings.js';
 import { renderOffline } from '../src/offline-view.js';
 import { saAbsent } from './fixtures/reconcile/scenarios.js';
 import show from './fixtures/sa/movie.js';
@@ -14,6 +14,8 @@ const ref = show.tmdbId;
 const title = { mediaType: 'movie', tmdbId: details.id, ref };
 const otherRef = 'movie/900002';
 const start = Date.UTC(2026, 10, 19, 12);
+
+await loadLocale('fr');
 
 test('French offline rows localize both availability summaries with and without country counts', (t) => {
   const previousLocale = getLocale();

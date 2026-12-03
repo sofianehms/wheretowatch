@@ -28,9 +28,12 @@ export async function checkPwa({ browser, origin, shotsDir }) {
   try {
     let offline = false;
     const offlineRequests = [];
+    const frenchLoads = [];
     await ctx.addInitScript(() => localStorage.setItem('wtw.key.tmdb', 'fixture-placeholder'));
     ctx.on('request', (request) => {
-      if (offline && new URL(request.url()).origin !== origin) offlineRequests.push(request.url());
+      const url = new URL(request.url());
+      if (offline && url.origin !== origin) offlineRequests.push(request.url());
+      if (url.pathname === '/src/i18n/fr-shell.js' && !request.serviceWorker()) frenchLoads.push(request.url());
     });
     const fixtures = {
       '/3/configuration': {},
@@ -48,6 +51,7 @@ export async function checkPwa({ browser, origin, shotsDir }) {
     await page.goto(`${origin}/?t=movie/238`);
     await verdict.waitFor();
     await workerActivated(page);
+    expect(frenchLoads.length === 0, 'English startup requested the French dictionary');
 
     offline = true;
     await ctx.setOffline(true);
@@ -76,6 +80,18 @@ export async function checkPwa({ browser, origin, shotsDir }) {
     await page.getByPlaceholder('Search').waitFor();
     expect(await page.getByPlaceholder('Search').isEnabled(), 'the search is not enabled when the network is back');
     await page.getByText('You’re offline').waitFor({ state: 'detached' });
+
+    // Switch to French for the first time entirely offline, then start a fresh page in French.
+    offline = true;
+    await ctx.setOffline(true);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('radio', { name: 'French' }).check();
+    await page.getByRole('heading', { name: 'Réglages' }).waitFor();
+    expect(await page.locator('html').getAttribute('lang') === 'fr', 'the offline language switch did not declare French');
+    await page.goto(`${origin}/`);
+    await page.getByRole('button', { name: 'Réglages' }).waitFor();
+    expect(await page.locator('html').getAttribute('lang') === 'fr', 'the offline restart did not restore French');
+    expect(offlineRequests.length === 0, `requests made offline: ${offlineRequests.join(', ')}`);
   } catch (error) {
     problems.add(error.message);
   } finally {

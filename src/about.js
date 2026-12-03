@@ -1,6 +1,6 @@
 // Entry point of the "About and privacy" page.
 import { compose } from './compose.js';
-import { applyLocale, chooseLocale, t } from './i18n/strings.js';
+import { applyLocale, chooseLocale, resolveLocale, t } from './i18n/strings.js';
 import { aboutText, renderAbout } from './render/about.js';
 import { icon } from './render/dom.js';
 import { renderClearDialog } from './render/settings.js';
@@ -15,8 +15,10 @@ function closeDialog() {
 }
 
 // The saved language, else the browser's; drawn again when erasing the data changes it.
-function draw() {
-  applyLocale(chooseLocale(settings.getPref('lang'), navigator.languages), document);
+async function draw() {
+  const preferredLocale = chooseLocale(settings.getPref('lang'), navigator.languages);
+  const locale = await resolveLocale(preferredLocale);
+  applyLocale(locale, document);
   document.title = `${aboutText('title')} · ${t('common.name')}`;
   const { status } = renderAbout({
     header: document.getElementById('header'),
@@ -34,9 +36,10 @@ function draw() {
           settings.clearAll();
           applyTheme('dark');
           closeDialog();
-          const redrawn = draw();
-          redrawn.status.replaceChildren(icon('checkCircle', 'sm'), aboutText('stored.cleared'));
-          redrawn.status.parentElement.querySelector('button').focus();
+          draw().then(({ status: redrawn }) => {
+            redrawn.replaceChildren(icon('checkCircle', 'sm'), aboutText('stored.cleared'));
+            redrawn.parentElement.querySelector('button').focus();
+          });
         },
       });
       scrim = document.createElement('div');
@@ -48,7 +51,7 @@ function draw() {
   });
   return { status };
 }
-draw();
+await draw();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
