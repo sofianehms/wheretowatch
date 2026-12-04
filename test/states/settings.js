@@ -1,4 +1,5 @@
 import enDiagnostics from '../../src/i18n/en/diagnostics.js';
+import frDiagnostics from '../../src/i18n/fr/diagnostics.js';
 import { createCache } from '../../src/api/cache.js';
 import { clearErrors, recordError } from '../../src/api/diagnostics.js';
 import { checkTmdbKey } from '../../src/api/keycheck.js';
@@ -6,7 +7,7 @@ import { createQuota } from '../../src/api/quota.js';
 import { startApp } from '../../src/app.js';
 import { renderClearDialog, renderSettings } from '../../src/render/settings.js';
 import { renderWelcome } from '../../src/render/welcome.js';
-import { compareText, countryName, formatNumber, formatResetDate, getLocale, languageName, localized, setLocale, t } from '../../src/i18n/strings.js';
+import { compareText, countryName, formatNumber, formatResetDate, getLocale, languageName, loadLocale, localized, setLocale, t } from '../../src/i18n/strings.js';
 import { createSettings } from '../../src/settings/keys.js';
 import { createStore } from '../../src/state.js';
 import { checkNoOverflow, el } from './kit.js';
@@ -331,7 +332,7 @@ function diagnosticsScenario(name, prepare, expected) {
   };
 }
 
-const diagnostic = localized('diagnostics', enDiagnostics);
+const diagnostic = localized('diagnostics', enDiagnostics, { fr: frDiagnostics });
 const diagnosticsScenarios = [
   diagnosticsScenario('empty', () => {}, () => [
     diagnostic('quota.value', { used: 0, limit: formatNumber(1000), date: formatResetDate(Date.UTC(2026, 11, 1)) }),
@@ -455,6 +456,7 @@ function titleLanguageScenario(name, { saved = true, offline = false, loading = 
         root.querySelector('#header button').click();
       };
       const locale = getLocale();
+      await loadLocale('fr');
       setLocale('fr');
       try {
         type(root.querySelector('#search input'), 'parrain');

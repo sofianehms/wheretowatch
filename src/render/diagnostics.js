@@ -1,12 +1,13 @@
 // Collapsible diagnostics section of Settings. Loaded on demand; it reads local state only.
 import { recentErrors } from '../api/diagnostics.js';
 import strings from '../i18n/en/diagnostics.js';
+import fr from '../i18n/fr/diagnostics.js';
 import { formatDateTime, formatNumber, formatResetDate, localized } from '../i18n/strings.js';
 import { loadTitleStyles } from './country.js';
 import { el, icon } from './dom.js';
 
 // Own strings: the dictionary ships with this module, outside the first-load shell.
-const t = localized('diagnostics', strings);
+const t = localized('diagnostics', strings, { fr });
 
 const formatTime = (date) => formatDateTime(date, {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit',

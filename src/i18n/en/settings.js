@@ -8,6 +8,7 @@ export default {
   'theme.auto': 'Auto',
   'theme.help': 'Auto follows your device setting.',
   'theme.error': 'Couldn’t save this choice. It applies until you close this page.',
+  'language.loadError': 'Couldn’t load this language. Try again.',
   'language.title': 'Language',
   'language.en': 'English',
   'language.fr': 'French',

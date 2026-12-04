@@ -1,6 +1,6 @@
 // Application shell: wires the services to the welcome, the search and the Settings screens.
 import { createTypeahead } from './core/typeahead.js';
-import { applyLocale, chooseLocale, getLocale } from './i18n/strings.js';
+import { applyLocale, chooseLocale, getLocale, loadLocale } from './i18n/strings.js';
 import { DEGRADATION_TYPES, degradationBanners, offlineBanner, renderBanners, tmdbOnlyBanner } from './render/banners.js';
 import { renderHeader } from './render/header.js';
 import { forget as forgetSearch, render as renderSearch } from './render/search.js';
@@ -263,8 +263,16 @@ export function startApp(app, root = document, {
         applyTheme('dark', root.ownerDocument ?? root);
         // The language preference is gone too: back to the browser's.
         const browser = chooseLocale(null, globalThis.navigator?.languages);
-        if (browser !== getLocale()) changeLanguage(browser);
-        closeSettings();
+        const loading = loadLocale(browser);
+        if (loading) {
+          closeSettings();
+          loading.then(() => {
+            if (browser !== getLocale()) changeLanguage(browser);
+          }, () => {});
+        } else {
+          if (browser !== getLocale()) changeLanguage(browser);
+          closeSettings();
+        }
       },
     });
   }
@@ -289,6 +297,15 @@ export function startApp(app, root = document, {
     syncDegradation();
 
     headerSlot.replaceChildren(headerFor(shown));
+    if (shown === 'welcome') {
+      const restoreFocus = welcomeSlot.contains((root.ownerDocument ?? root).activeElement);
+      welcomeSlot.replaceChildren(renderWelcome({ onOpenSettings: openSettings }));
+      if (restoreFocus) {
+        const heading = welcomeSlot.querySelector('[data-focus-target]');
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+    }
     if (shown === 'settings') {
       // The new screen takes over the drafts before the old one lets go, so they never count as dropped.
       const previous = screen;

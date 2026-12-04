@@ -10,6 +10,7 @@ export default {
   'theme.auto': 'Auto',
   'theme.help': 'Le mode Auto suit le réglage de votre appareil.',
   'theme.error': 'Impossible d’enregistrer ce choix. Il s’applique jusqu’à la fermeture de cette page.',
+  'language.loadError': 'Impossible de charger cette langue. Réessayez.',
   'language.title': 'Langue',
   'language.en': 'Anglais',
   'language.fr': 'Français',

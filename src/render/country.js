@@ -1,10 +1,11 @@
 // Reference-country selector of Settings. Loaded on demand: it needs the network for the country list.
 import country from '../i18n/en/country.js';
+import fr from '../i18n/fr/country.js';
 import { compareText, countryName, localized } from '../i18n/strings.js';
 import { el, icon, uniqueId } from './dom.js';
 
 // Own strings: the dictionary ships with this module, outside the offline shell.
-const text = localized('country', country);
+const text = localized('country', country, { fr });
 const t = (key) => text(key.replace('country.', ''));
 
 // The select and disclosure styles live with the title page styles, which load only when needed (once per page).

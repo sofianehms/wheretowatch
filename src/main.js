@@ -2,13 +2,15 @@
 import { startApp } from './app.js';
 import { compose } from './compose.js';
 import { cleanUrl, readLaunchParams } from './core/url.js';
-import { applyLocale, chooseLocale } from './i18n/strings.js';
+import { applyLocale, chooseLocale, resolveLocale } from './i18n/strings.js';
 import { renderFooter } from './render/attribution.js';
 import { renderInstallHint } from './render/install.js';
 import { createEditGuard, watchForUpdate } from './sw-update.js';
 
 const app = compose();
-applyLocale(chooseLocale(app.settings.getPref('lang'), navigator.languages), document);
+const preferredLocale = chooseLocale(app.settings.getPref('lang'), navigator.languages);
+const locale = await resolveLocale(preferredLocale);
+applyLocale(locale, document);
 renderFooter(document.getElementById('footer'));
 const { q, t } = readLaunchParams(location.search);
 

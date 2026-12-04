@@ -5,11 +5,31 @@ import { join } from 'node:path';
 import { parse } from 'acorn';
 
 import {
-  applyLocale, applyStaticStrings, chooseLocale, compareText, countryName, formatDate, getLocale, languageName, localized, setLocale, t,
+  applyLocale, applyStaticStrings, chooseLocale, compareText, createDictionaryLoader, countryName, formatDate, getLocale, languageName, localized, loadLocale, setLocale, t,
 } from '../src/i18n/strings.js';
 import frAbout from '../src/i18n/fr/about.js';
 import frCommon from '../src/i18n/fr/common.js';
 import { createSettings } from '../src/settings/keys.js';
+
+await loadLocale('fr');
+
+test('a failed dictionary download can be retried with a fresh request', async () => {
+  const attempts = [];
+  const stored = [];
+  let online = false;
+  const load = createDictionaryLoader((attempt) => {
+    attempts.push(attempt);
+    return online ? Promise.resolve({ default: { ok: true } }) : Promise.reject(new TypeError('offline'));
+  }, (dictionary) => stored.push(dictionary));
+
+  const first = load();
+  assert.equal(load(), first, 'a pending download is shared');
+  await assert.rejects(first, /offline/);
+  online = true;
+  await load();
+  assert.deepEqual(attempts, [0, 1], 'the retry is a distinct attempt');
+  assert.deepEqual(stored, [{ ok: true }]);
+});
 
 test('translations interpolate named parameters and preserve missing placeholders', () => {
   assert.equal(t('search.none.title', { q: '$& {other}' }), 'No movie or series matches “$& {other}”.');

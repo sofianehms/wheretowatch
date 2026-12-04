@@ -28,9 +28,12 @@ export async function checkPwa({ browser, origin, shotsDir }) {
   try {
     let offline = false;
     const offlineRequests = [];
+    const frenchLoads = [];
     await ctx.addInitScript(() => localStorage.setItem('wtw.key.tmdb', 'fixture-placeholder'));
     ctx.on('request', (request) => {
-      if (offline && new URL(request.url()).origin !== origin) offlineRequests.push(request.url());
+      const url = new URL(request.url());
+      if (offline && url.origin !== origin) offlineRequests.push(request.url());
+      if (url.pathname === '/src/i18n/fr-shell.js' && !request.serviceWorker()) frenchLoads.push(request.url());
     });
     const fixtures = {
       '/3/configuration': {},
@@ -48,6 +51,7 @@ export async function checkPwa({ browser, origin, shotsDir }) {
     await page.goto(`${origin}/?t=movie/238`);
     await verdict.waitFor();
     await workerActivated(page);
+    expect(frenchLoads.length === 0, 'English startup requested the French dictionary');
 
     offline = true;
     await ctx.setOffline(true);
@@ -76,10 +80,46 @@ export async function checkPwa({ browser, origin, shotsDir }) {
     await page.getByPlaceholder('Search').waitFor();
     expect(await page.getByPlaceholder('Search').isEnabled(), 'the search is not enabled when the network is back');
     await page.getByText('You’re offline').waitFor({ state: 'detached' });
+
+    // Switch to French for the first time entirely offline, then start a fresh page in French.
+    offline = true;
+    await ctx.setOffline(true);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('radio', { name: 'French' }).check();
+    await page.getByRole('heading', { name: 'Réglages' }).waitFor();
+    expect(await page.locator('html').getAttribute('lang') === 'fr', 'the offline language switch did not declare French');
+    await page.goto(`${origin}/`);
+    await page.getByRole('button', { name: 'Réglages' }).waitFor();
+    expect(await page.locator('html').getAttribute('lang') === 'fr', 'the offline restart did not restore French');
+    expect(offlineRequests.length === 0, `requests made offline: ${offlineRequests.join(', ')}`);
   } catch (error) {
     problems.add(error.message);
   } finally {
     await ctx.close();
+  }
+
+  // A failed first download of the French dictionary must not block the next attempt on the same page.
+  const retryCtx = await browser.newContext({ viewport, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  try {
+    let frenchRequests = 0;
+    await retryCtx.route('**/src/i18n/fr-shell.js*', (route) => (frenchRequests++ === 0 ? route.abort() : route.continue()));
+    await retryCtx.route(`${api}3/**`, (route) => route.fulfill({ json: {} }));
+    const page = await retryCtx.newPage();
+    page.on('pageerror', (error) => problems.add(`page error: ${error.message}`));
+    await page.goto(`${origin}/`);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    // `click`, not `check`: the app puts English back as soon as the download fails.
+    await page.getByRole('radio', { name: 'French' }).click();
+    await page.getByText('Couldn’t load this language').waitFor();
+    expect(await page.getByRole('radio', { name: 'English' }).isChecked(), 'English is not selected again after the failure');
+    await page.getByRole('radio', { name: 'French' }).click();
+    await page.getByRole('heading', { name: 'Réglages' }).waitFor();
+    expect(frenchRequests === 2, `French dictionary requests: ${frenchRequests}, expected 2`);
+    expect(await page.locator('html').getAttribute('lang') === 'fr', 'the retried language switch did not declare French');
+  } catch (error) {
+    problems.add(`French retry: ${error.message}`);
+  } finally {
+    await retryCtx.close();
   }
   return [...problems];
 }

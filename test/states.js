@@ -1,4 +1,4 @@
-import { applyLocale, chooseLocale, getLocale, setLocale } from '../src/i18n/strings.js';
+import { applyLocale, chooseLocale, getLocale, loadLocale, setLocale } from '../src/i18n/strings.js';
 import { installStateRules } from './states-sim.js';
 import { isUnderTapSize, minimumTargetSize } from './states/kit.js';
 
@@ -48,6 +48,7 @@ async function renderView() {
       applyLocale(locale);
     }
   };
+  await loadLocale(locale);
   applyLocale(locale);
   installStateRules();
   const { default: scenarios, check } = await import(`./states/${view}.js`);

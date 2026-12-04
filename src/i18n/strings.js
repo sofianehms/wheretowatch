@@ -5,31 +5,51 @@ import verdict from './en/verdict.js';
 import settings from './en/settings.js';
 import banners from './en/banners.js';
 import install from './en/install.js';
-import frBanners from './fr/banners.js';
-import frCommon from './fr/common.js';
-import frCountry from './fr/country.js';
-import frDiagnostics from './fr/diagnostics.js';
-import frInstall from './fr/install.js';
-import frSearch from './fr/search.js';
-import frSettings from './fr/settings.js';
-import frTitle from './fr/title.js';
-import frVerdict from './fr/verdict.js';
-
 const defaultLocale = 'en';
-const locales = {
-  en: { common, search, title, verdict, settings, banners, install },
-  fr: {
-    common: frCommon, search: frSearch, title: frTitle, verdict: frVerdict, settings: frSettings, banners: frBanners,
-    install: frInstall, country: frCountry, diagnostics: frDiagnostics,
-  },
-};
-export const LOCALES = Object.freeze(Object.keys(locales));
+export const LOCALES = Object.freeze(['en', 'fr']);
+const locales = { en: { common, search, title, verdict, settings, banners, install } };
 const dateLocales = { en: 'en-GB', fr: 'fr-FR' };
 
 let locale = defaultLocale;
 
+/**
+ * One download at a time; after a failure the next call starts a new attempt. The browser keeps a failed module
+ * for the life of the page, so every retry asks for a distinct URL.
+ * @param {(attempt: number) => Promise<{default: object}>} importer
+ * @param {(dictionary: object) => void} store
+ */
+export function createDictionaryLoader(importer, store) {
+  let attempt = 0;
+  let pending;
+  return () => (pending ??= importer(attempt).then(({ default: dictionary }) => store(dictionary), (error) => {
+    attempt += 1;
+    pending = undefined;
+    throw error;
+  }));
+}
+
+const loadFrench = createDictionaryLoader(
+  (attempt) => (attempt ? import(`./fr-shell.js?retry=${attempt}`) : import('./fr-shell.js')),
+  (dictionary) => { locales.fr = dictionary; },
+);
+
+/** Load a missing dictionary before activating it. Loaded locales can be selected synchronously. */
+export function loadLocale(requestedLocale) {
+  if (requestedLocale === 'fr' && !locales.fr) return loadFrench();
+}
+
+/** Resolve a startup preference, falling back to English if its dictionary cannot be fetched. */
+export async function resolveLocale(preferredLocale) {
+  try {
+    await loadLocale(preferredLocale);
+    return preferredLocale;
+  } catch {
+    return defaultLocale;
+  }
+}
+
 export function setLocale(requestedLocale) {
-  locale = Object.hasOwn(locales, requestedLocale) ? requestedLocale : defaultLocale;
+  locale = LOCALES.includes(requestedLocale) ? requestedLocale : defaultLocale;
 }
 
 export function getLocale() {
@@ -81,7 +101,7 @@ export function t(key, params = {}) {
  */
 export function localized(area, english, translations) {
   return (key, params = {}) => {
-    const dictionary = own(translations, locale) ?? locales[locale][area];
+    const dictionary = own(translations, locale) ?? own(locales[locale], area);
     const text = (locale === defaultLocale ? undefined : own(dictionary, key)) ?? own(english, key);
     return text === undefined ? key : interpolate(text, params);
   };

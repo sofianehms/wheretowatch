@@ -8,10 +8,12 @@ import enVerdict from '../src/i18n/en/verdict.js';
 import frAbout from '../src/i18n/fr/about.js';
 import frTitle from '../src/i18n/fr/title.js';
 import frVerdict from '../src/i18n/fr/verdict.js';
-import { setLocale, t } from '../src/i18n/strings.js';
+import { loadLocale, setLocale, t } from '../src/i18n/strings.js';
 
 const parameters = (text) => [...text.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort();
 const absoluteWording = /(?<!\p{L})(?:nulle[\s-]+part|jamais|où\s+que\s+ce\s+soit)\b|\baucune?\s+(?:pays|endroit|région)\b(?!\s+couverte?\b)|\b(?:introuvables?|(?:non|pas)[\s-]+trouvée?s?)\s+partout\b/iu;
+
+await loadLocale('fr');
 
 test('the absolute wording check recognizes unqualified French claims', () => {
   for (const text of [
