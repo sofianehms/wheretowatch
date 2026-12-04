@@ -431,6 +431,21 @@ const serviceScenarios = [
       return problems;
     },
   }),
+  {
+    ...serviceScenario('Title · picker, headings after a service change', withoutNetflix),
+    // A redraw after a service change must keep the page at a single h1, with the other headings nested under the scenario.
+    async check(container) {
+      const other = [...select(container).options].find((option) => option.value !== select(container).value);
+      if (!other) return ['the picker offers no second service'];
+      choose(container, other.value);
+      await Promise.resolve();
+      const problems = [];
+      const count = document.querySelectorAll('h1').length;
+      if (count !== 1) problems.push(`the page has ${count} h1 after a service change`);
+      if (container.querySelector('h1, h2')) problems.push('a redraw left an h1 or h2 under the scenario heading');
+      return problems;
+    },
+  },
   serviceScenario('Title · picker, service without an offer in the reference country', withoutNetflix, {
     choice: 'tmdb:337',
     verify(container) {
@@ -502,6 +517,21 @@ const serviceScenarios = [
     },
   },
 ];
+
+// Rental and purchase offers in several countries: the Buy group is drawn and its extra countries sit behind the disclosure.
+const buyInput = (() => {
+  const codes = ['fr', 'de', 'it', 'es', 'nl', 'se', 'no', 'dk'];
+  const buy = (country) => ({ ...tmdbOffer(country), offerType: 'buy' });
+  return {
+    coverage: { tmdb: { status: 'fresh', countries: codes }, sa: { status: 'fresh', countries: codes } },
+    snapshots: [dated('tmdb', [...codes.map(tmdbOffer), ...codes.map(buy)]), dated('sa', codes.map(tmdbOffer).map((offer) => ({ ...offer, source: 'sa' })))],
+  };
+})();
+// A series known by both sources that cover a country where the service has nothing: the covered-country disclosure appears.
+const coveredSeries = {
+  coverage: { tmdb: { status: 'fresh', countries: ['fr', 'us', 'de', 'it'] }, sa: { status: 'fresh', countries: ['fr', 'us', 'de', 'it'] } },
+  snapshots: [dated('tmdb', ['fr'].map(tmdbOffer)), dated('sa', ['fr'].map((code) => ({ ...tmdbOffer(code), source: 'sa' })))],
+};
 
 const scenarios = [
   scenario('Title · loading', { status: 'loading', title: movie }, {
@@ -608,6 +638,34 @@ const scenarios = [
   }),
   scenario('Title · series, one source', result(saAbsent, { mediaType: 'tv' }, series), {
     verify: (container) => (text(container, '.title-head__meta')).includes(t('title.meta.series')) ? [] : ['the series scope is not stated'],
+  }),
+  scenario('Title · Buy offer group', result(buyInput), {
+    verify(container) {
+      const problems = [];
+      const titles = [...container.querySelectorAll('.group__title')].map((node) => node.textContent);
+      if (!titles.includes(t('title.group.buy'))) problems.push('the Buy group is missing');
+      const group = [...container.querySelectorAll('section.group')].find((node) => node.querySelector('.group__title')?.textContent === t('title.group.buy'));
+      if (!group) return [...problems, 'the Buy heading is not inside a section.group'];
+      if (group.querySelectorAll('.country').length !== 8) problems.push('the Buy group does not list its 8 countries');
+      if (group.querySelectorAll('.country:not([hidden])').length !== 6) problems.push('the Buy group does not show 6 countries first');
+      const more = group.querySelector('.more');
+      more?.click();
+      if (group.querySelectorAll('.country:not([hidden])').length !== 8) problems.push('"Show more" does not reveal the Buy countries');
+      return problems;
+    },
+  }),
+  scenario('Title · series, covered countries disclosure opened', result(coveredSeries, { mediaType: 'tv' }, series), {
+    verify(container) {
+      const details = container.querySelector('details.covered');
+      if (!details) return ['the covered-country disclosure is missing'];
+      const problems = [];
+      if (details.open) problems.push('the disclosure starts open');
+      details.querySelector('summary').click();
+      const names = [...details.querySelectorAll('li')].map((node) => node.textContent);
+      if (names.length < 1) problems.push('the opened disclosure lists no country');
+      if (!details.open) problems.push('the disclosure does not open');
+      return problems;
+    },
   }),
   scenario('Title · long title', result(wide, {}, longTitle)),
   scenario('Title · languages, complete and about ten subtitles (overflow)', result(languagesInput), {

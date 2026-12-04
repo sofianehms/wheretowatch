@@ -67,6 +67,8 @@ async function renderView() {
       setLocale('en');
     }
     section.append(heading, container);
+    // The title screen redraws itself after an interaction with a fresh h1; the observer applies the heading levels to each render.
+    if (view === 'title') new MutationObserver(() => demoteHeadings(container)).observe(container, { childList: true, subtree: true });
     list.append(section);
     try {
       await scenario.render(container);
@@ -93,12 +95,31 @@ async function renderView() {
       problems.push(`${scenario.name}: ${error.message}`);
     } finally {
       restoreLocale(container);
+      demoteHeadings(container);
     }
   }
   const issues = await check?.() ?? [];
   problems.push(...issues.map((problem) => `${view}: ${problem}`));
   restoreInitialFocus();
   return problems;
+}
+
+// The page keeps a single h1: a screen drawn under a scenario heading shows its h1 two levels lower, so the verdict and
+// offer headings stay nested under the scenario. It runs on every render of the container, including redraws after an interaction.
+function demoteHeadings(container) {
+  if (!container.querySelector('h1')) return;
+  // The title screen nests its verdict and offer headings (h2) under the demoted h1; other screens only demote the h1.
+  const nested = new URLSearchParams(location.search).get('view') === 'title' ? 'h1, h2' : 'h1';
+  for (const heading of container.querySelectorAll(nested)) {
+    if (heading.dataset.demoted) continue;
+    const level = Number(heading.tagName[1]) + 2;
+    const next = document.createElement(`h${level}`);
+    next.className = heading.className;
+    for (const { name, value } of heading.attributes) if (name !== 'class') next.setAttribute(name, value);
+    next.dataset.demoted = 'true';
+    next.append(...heading.childNodes);
+    heading.replaceWith(next);
+  }
 }
 
 // The checks move focus around; put the keyboard starting point back at the top of the page so a reviewer tabs in document order.
