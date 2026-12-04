@@ -93,12 +93,24 @@ async function renderView() {
       problems.push(`${scenario.name}: ${error.message}`);
     } finally {
       restoreLocale(container);
+      demoteHeadings(container);
     }
   }
   const issues = await check?.() ?? [];
   problems.push(...issues.map((problem) => `${view}: ${problem}`));
   restoreInitialFocus();
   return problems;
+}
+
+// The page keeps a single h1: a screen drawn under a scenario heading shows its own h1 one level lower.
+function demoteHeadings(container) {
+  for (const h1 of container.querySelectorAll('h1')) {
+    const heading = document.createElement('h3');
+    heading.className = h1.className;
+    for (const { name, value } of h1.attributes) if (name !== 'class') heading.setAttribute(name, value);
+    heading.append(...h1.childNodes);
+    h1.replaceWith(heading);
+  }
 }
 
 // The checks move focus around; put the keyboard starting point back at the top of the page so a reviewer tabs in document order.
