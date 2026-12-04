@@ -27,3 +27,8 @@ export function cleanUrl({ pathname, search, hash = '' }) {
   const rest = params.toString();
   return `${pathname}${rest ? `?${rest}` : ''}${hash}`;
 }
+
+/** Link to a title, in the launch parameter the app reads back. */
+export function titleHref({ ref }) {
+  return `?t=${encodeURIComponent(ref)}`;
+}

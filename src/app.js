@@ -1,5 +1,6 @@
 // Application shell: wires the services to the welcome, the search and the Settings screens.
 import { createTypeahead } from './core/typeahead.js';
+import { titleHref } from './core/url.js';
 import { applyLocale, chooseLocale, getLocale, loadLocale } from './i18n/strings.js';
 import { DEGRADATION_TYPES, degradationBanners, offlineBanner, renderBanners, tmdbOnlyBanner } from './render/banners.js';
 import { renderHeader } from './render/header.js';
@@ -21,7 +22,7 @@ import { applyTheme } from './theme.js';
  */
 export function startApp(app, root = document, {
   launchQuery = null, launchTitle = null, onTitleLaunchComplete, online = globalThis.navigator?.onLine !== false,
-  onUnsavedChange, onLanguageChange,
+  onUnsavedChange, onLanguageChange, searchOptions,
 } = {}) {
   const { store, settings } = app;
 
@@ -48,7 +49,7 @@ export function startApp(app, root = document, {
 
   function draw(next = searchState) {
     searchState = next;
-    const input = renderSearch(searchSlot, { ...next, online: connected, imageConfiguration }, handlers).input;
+    const input = renderSearch(searchSlot, { ...next, online: connected, imageConfiguration }, handlers, searchOptions).input;
     input.dataset.focusTarget = '';
   }
 
@@ -146,6 +147,7 @@ export function startApp(app, root = document, {
   const handlers = {
     onInput: (value) => { clearTitle(); typeahead.input(value); },
     onChoose: showTitle,
+    hrefFor: titleHref,
     onSubmit: (value) => typeahead.submit(value),
     onRetry: (value) => typeahead.submit(value),
     onCancel: () => typeahead.cancel(),

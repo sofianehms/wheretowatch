@@ -48,8 +48,8 @@ function scenario(name, state, options = {}, verify = () => []) {
       render(container, state, handlers(container.log), options);
       reserve(container);
     },
-    check(container) {
-      return [...verify(container), ...checkNoOverflow(container)];
+    async check(container) {
+      return [...await verify(container), ...checkNoOverflow(container)];
     },
   };
 }
@@ -170,8 +170,12 @@ const scenarios = [
     status: 'results',
     query: 'harb',
     titles: eight.slice(0, 3).map((item) => ({ ...item, posterPath: `/poster-${item.tmdbId}.jpg` })),
-  }, {}, (container) => {
+  }, {}, async (container) => {
     const problems = checkCombobox(container, { expanded: true });
+    const images = [...container.querySelectorAll('.option .poster img')];
+    await Promise.all(images.map((image) => image.decode().catch(() => {})));
+    const loaded = images.filter((image) => image.complete && image.naturalWidth > 0).length;
+    if (loaded !== 3) problems.push(`${loaded} thumbnails loaded instead of 3`);
     const frames = [...container.querySelectorAll('.option .poster')];
     if (frames.length !== 3 || frames.some((frame) => !frame.querySelector('img') && !frame.textContent)) problems.push('a poster neither shows its image nor its initials');
     for (const frame of frames) {
