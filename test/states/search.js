@@ -32,11 +32,11 @@ const handlers = (log = []) => ({
   hrefFor,
 });
 
-// The production popover is absolute from the desktop width: keep the room it covers so it does not overlap the next sample.
+// The production popover is absolute from the desktop width: keep the room of the panel actually shown so it does not overlap the next sample.
 function reserve(container) {
-  const shown = [...container.querySelectorAll('.listbox')].some((box) => !box.hidden);
-  const absolute = shown && getComputedStyle(container.querySelector('.listbox')).position === 'absolute';
-  container.style.paddingBottom = absolute ? 'calc(var(--popover-max-h) + var(--space-4))' : '';
+  const shown = [...container.querySelectorAll('.listbox')].find((box) => !box.hidden);
+  const absolute = shown && getComputedStyle(shown).position === 'absolute';
+  container.style.paddingBottom = absolute ? `calc(${shown.getBoundingClientRect().height}px + var(--space-4))` : '';
 }
 
 function scenario(name, state, options = {}, verify = () => []) {
@@ -48,14 +48,15 @@ function scenario(name, state, options = {}, verify = () => []) {
       render(container, state, handlers(container.log), options);
       reserve(container);
     },
-    check(container) {
-      return [...verify(container), ...checkNoOverflow(container)];
+    async check(container) {
+      return [...await verify(container), ...checkNoOverflow(container)];
     },
   };
 }
 
 const textOf = (container, selector) => container.querySelector(selector)?.textContent ?? '';
 const live = (container) => textOf(container, '[role="status"]');
+const liveProblems = (container) => (container.querySelector('[role="status"]')?.getAttribute('aria-live') === 'polite' ? [] : ['the status region is not polite']);
 
 function checkCombobox(container, { expanded }) {
   const problems = [];
@@ -136,6 +137,7 @@ const scenarios = [
   scenario('Search · loading', { status: 'loading', query: 'harb' }, {}, (container) => {
     const problems = checkCombobox(container, { expanded: false });
     if (live(container) !== t('search.loading')) problems.push('the loading state is not announced');
+    problems.push(...liveProblems(container));
     if (container.querySelectorAll('.skeleton').length === 0) problems.push('no placeholders while loading');
     for (const bar of container.querySelectorAll('.skeleton')) {
       if (getComputedStyle(bar).animationName !== 'none') problems.push('a search placeholder is animated');
@@ -148,6 +150,7 @@ const scenarios = [
       const options = container.querySelectorAll('[role="option"]');
       if (options.length !== 8) problems.push(`${options.length} options instead of 8`);
       if (live(container) !== t('search.count.other', { n: 8 })) problems.push(`the count announced is "${live(container)}"`);
+      problems.push(...liveProblems(container));
       if (!container.querySelector('.option .poster:not(:has(img))')?.textContent) problems.push('the suggestion without a poster shows no initials');
       if (!textOf(container, '.option__meta').includes(t('search.meta.year', { year: 2023, type: t('search.type.movie') }))) problems.push('the year and type are missing');
       if (getComputedStyle(container.querySelector('.option__title mark')).textDecorationLine !== 'underline') problems.push('the matched part is not underlined');
@@ -163,10 +166,29 @@ const scenarios = [
       reserve(container);
     },
   },
+  scenario('Search · results with posters', {
+    status: 'results',
+    query: 'harb',
+    titles: eight.slice(0, 3).map((item) => ({ ...item, posterPath: `/poster-${item.tmdbId}.jpg` })),
+  }, {}, async (container) => {
+    const problems = checkCombobox(container, { expanded: true });
+    const images = [...container.querySelectorAll('.option .poster img')];
+    await Promise.all(images.map((image) => image.decode().catch(() => {})));
+    const loaded = images.filter((image) => image.complete && image.naturalWidth > 0).length;
+    if (loaded !== 3) problems.push(`${loaded} thumbnails loaded instead of 3`);
+    const frames = [...container.querySelectorAll('.option .poster')];
+    if (frames.length !== 3 || frames.some((frame) => !frame.querySelector('img') && !frame.textContent)) problems.push('a poster neither shows its image nor its initials');
+    for (const frame of frames) {
+      const { width, height } = frame.getBoundingClientRect();
+      if (width === 0 || Math.abs(height / width - 1.5) > 0.02) problems.push('a poster does not keep its reserved 2:3 box');
+    }
+    return problems;
+  }),
   scenario('Search · no results', { status: 'empty', query: 'xqzt', titles: [] }, {}, (container) => {
     const problems = checkCombobox(container, { expanded: false });
     if (!container.textContent.includes(t('search.none.title', { q: 'xqzt' }))) problems.push('the no-result message is missing');
     if (live(container) !== t('search.none.status')) problems.push('the empty state is not announced');
+    problems.push(...liveProblems(container));
     if (container.querySelector('.listbox__note')?.getBoundingClientRect().height === 0) problems.push('the no-result panel is not visible');
     return problems;
   }),
@@ -200,6 +222,7 @@ const scenarios = [
     if (container.querySelector('input').placeholder !== t('search.offline.title')) problems.push('the field does not give the reason');
     if (!container.textContent.includes(t('search.offline.title'))) problems.push('the offline message is missing');
     if (live(container) !== t('search.offline.title')) problems.push('the offline state is not announced');
+    problems.push(...liveProblems(container));
     return problems;
   }),
   {

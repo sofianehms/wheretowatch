@@ -58,7 +58,7 @@ function checkOrigin(url, report) {
 
 // Fictional artwork named by the state galleries: posters of the search view, service logos of the title view.
 const fixtureImages = {
-  search: /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/(?:poster|p[0-7])\.jpg$/,
+  search: /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/(?:poster|p[0-7]|poster-\d+)\.jpg$/,
   title: /^https:\/\/image\.tmdb\.org\/t\/p\/w45\/logo-\d+\.png$/,
 };
 

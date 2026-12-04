@@ -42,7 +42,7 @@ function save(cache, { id, name, countries, date }) {
 
 // The real shell and the real cached reads; the one source refuses every request.
 function mount(container, titles, {
-  online = false, launchTitle = null, launchQuery = null, searchTitles, getAvailability, imageConfiguration,
+  online = false, launchTitle = null, launchQuery = null, searchTitles, searchOptions, getAvailability, imageConfiguration,
 } = {}) {
   container.innerHTML = '<div id="header"></div><div id="welcome" hidden></div><div id="settings" hidden></div>'
     + '<section id="search-view" hidden><div id="banners"></div><div id="search"></div><div id="offline"></div><div id="title"></div></section>';
@@ -67,7 +67,7 @@ function mount(container, titles, {
   const store = createStore();
   const app = startApp({
     store, settings, sources, getTitle: refuse('title'), imageConfiguration: imageConfiguration ?? refuse('images'), durable: true,
-  }, container, { online, launchTitle, launchQuery });
+  }, container, { online, launchTitle, launchQuery, searchOptions });
   return { app, store, requests };
 }
 
@@ -113,6 +113,18 @@ function offlineShell(container) {
 }
 
 export default [
+  {
+    name: 'Search · fallback links through the application',
+    async render(container) {
+      const searchTitles = async () => [{ mediaType: 'movie', tmdbId: 603, title: 'Harbour Lights', year: 2023, posterPath: null, ref: 'movie/603' }];
+      container.mounted = mount(container, [], { online: true, launchQuery: 'harb', searchTitles, searchOptions: { fallback: true } });
+      await until(() => container.querySelector('#search ul a[href]'));
+    },
+    check(container) {
+      const href = container.querySelector('#search ul a[href]')?.getAttribute('href');
+      return href === '?t=movie%2F603' ? [] : [`the application link points to "${href}"`];
+    },
+  },
   {
     name: 'Offline · nothing viewed yet',
     async render(container) {

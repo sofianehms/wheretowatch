@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { cleanUrl, readLaunchParams } from '../src/core/url.js';
+import { cleanUrl, readLaunchParams, titleHref } from '../src/core/url.js';
 
 test('readLaunchParams decodes the query and trims it', () => {
   assert.deepEqual(readLaunchParams('?q=inception'), { q: 'inception', t: null });
@@ -61,4 +61,9 @@ test('cleanUrl keeps a subpath, other parameters and the fragment', () => {
   assert.equal(cleanUrl({ pathname: '/wheretowatch/index.html', search: '?q=a%26b&x=1', hash: '#top' }), '/wheretowatch/index.html?x=1#top');
   assert.equal(cleanUrl({ pathname: '/wheretowatch/', search: '?q=dune' }), '/wheretowatch/');
   assert.equal(cleanUrl({ pathname: '/wheretowatch/', search: '?t=movie/238&q=dune&x=1', hash: '#top' }), '/wheretowatch/?x=1#top');
+});
+
+test('titleHref gives a link the launch parameters read back', () => {
+  assert.equal(titleHref({ ref: 'movie/603' }), '?t=movie%2F603');
+  assert.deepEqual(readLaunchParams(titleHref({ ref: 'tv/1399' })), { q: null, t: 'tv/1399' });
 });
