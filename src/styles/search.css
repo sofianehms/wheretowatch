@@ -32,6 +32,8 @@
   padding: var(--space-2) var(--space-3); cursor: pointer;
 }
 .option:hover { background: var(--color-surface-hover); }
+/* The list scrolls and clips what sits outside it: the ring of a link is drawn inside its row. */
+.option-item .option:focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
 /* Active option: the 4px marker carries the state (>= 3:1 on the active row in both themes). */
 .option[aria-selected="true"] { background: var(--color-surface-hover); box-shadow: inset var(--space-1) 0 0 var(--color-indicator); }
 .option__title { display: block; font-weight: var(--weight-bold); color: var(--color-text-strong); overflow-wrap: anywhere; }

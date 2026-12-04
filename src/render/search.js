@@ -100,7 +100,7 @@ function optionContent(title, index, query, configuration) {
  * container updates the existing field, so the focus and the typed text are kept.
  * @param {HTMLElement} container
  * @param {{status: 'idle'|'loading'|'results'|'empty'|'error', query?: string, value?: string,
- *   titles?: import('../api/sources.js').Title[], error?: {type?: string}, online?: boolean,
+ *   titles?: import('../api/sources.js').Title[]|null, error?: {type?: string}, online?: boolean,
  *   imageConfiguration?: object|null}} state
  * @param {{onInput?: (value: string) => void, onSubmit?: (value: string) => void,
  *   onChoose?: (title: object) => void, onRetry?: (value: string) => void,
@@ -260,7 +260,7 @@ function build(container, fallback) {
       note(body);
       announce(`${t('search.error.title')} ${detail}`);
     } else {
-      titles = state.titles.slice(0, MAX_SUGGESTIONS);
+      titles = (state.titles ?? []).slice(0, MAX_SUGGESTIONS);
       note();
       options = titles.map((title, index) => {
         const content = optionContent(title, index, query, state.imageConfiguration);
